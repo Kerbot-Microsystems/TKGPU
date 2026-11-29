@@ -14,20 +14,39 @@
 
 ## Overview
 
-TKGPU is developed and maintained by **Kerbot Microsystems**. It is the UI
-framework used by **Kerbot Drone**, the company's desktop drone design and
-engineering application. The framework is maintained in this standalone
-repository so its runtime, bindings and platform backends can be built and
-examined independently of the product.
+TKGPU is an independent, general-purpose desktop UI framework developed and
+maintained by **Kerbot Microsystems**. Designed for high-performance engineering
+suites, data visualization, CAD, and mission-critical desktop applications, the
+framework provides a standalone C99 runtime, a retained Scene & Canvas engine,
+and modern Python bindings.
 
-Kerbot Drone uses TKGPU for its desktop interface, component workspace, Canvas
-editing, dialogs and extension windows in its modern Windows and Linux builds.
-The legacy Windows XP edition retains stock Tkinter. An application's use of
-the framework does not mean that every Tcl/Tk application or every target OS is
-fully compatible.
+TKGPU powers commercial software including **Kerbot Drone** as well as custom
+standalone C and Python desktop suites across modern Windows and Linux platforms.
+The framework is maintained in this standalone repository so its runtime,
+bindings, and platform backends can be built, qualified, and integrated
+independently into any desktop software product.
 
-Read [About the project](docs/PROJECT.md) for the product relationship,
-platform scope, contribution process and public development priorities.
+Read [About the project](docs/PROJECT.md) for platform scope, contribution
+guidelines, and public development priorities.
+
+## Documentation
+
+Comprehensive technical documentation, architecture deep dives, C/Python references, and benchmark reports are available in the [`docs/`](docs/index.md) directory:
+
+| Guide | Description |
+| :--- | :--- |
+| **[Documentation Portal](docs/index.md)** | Master sitemap, platform matrix, and quick-start tutorials. |
+| **[Enterprise App Guide](docs/application_development_guide.md)** | Architecture, MVVM design systems, dark themes, async worker pools, and modal dialogs. |
+| **[Production App Cookbook](docs/enterprise_app_cookbook.md)** | Complete production templates: 60 FPS Ground Control Suite & pure C99 standalone tool. |
+| **[Packaging & Distribution](docs/packaging_and_distribution.md)** | Zero-dependency bundling, PyInstaller specs, Openstaller packages, AppImage, and code signing. |
+| **[Migration & Enterprise Parity](docs/migration_and_compatibility.md)** | 1-to-1 Tkinter parity, migration from PyQt/Electron, troubleshooting flowchart & lookup table. |
+| **[Architecture & Runtime](docs/architecture.md)** | Subsystems, streaming parser, retained scene graph, memory arena, and threading. |
+| **[C API & Host ABI Reference](docs/c_api_reference.md)** | Native Host ABI 1.x, Tcl/Tk C API subset, signatures, error codes, and C examples. |
+| **[Widget Catalog & Layout](docs/widget_catalog.md)** | Complete Tk & modern Ttk widgets, option matrices, geometry managers (`pack`/`grid`/`place`). |
+| **[Canvas & 2D Graphics](docs/canvas_reference.md)** | Retained 2D vector items, z-ordering, hit-testing, HUD overlays, and interactive diagrams. |
+| **[Rendering Pipeline & Backends](docs/rendering_backends.md)** | Direct3D 11, X11 MIT-SHM, parallel CPU rasterizer (`TG_MAX_PAINT_THREADS`), Uniscribe/Pango text. |
+| **[Python & Tkinter Integration](docs/python_binding.md)** | `tkgpu.Host`, drop-in `tkinter_adapter`, thread mailbox, zero-copy Pillow image bridge. |
+| **[Benchmarks & Tuning Guide](docs/benchmarks_and_tuning.md)** | Benchmarks vs stock Tk 8.6, memory footprint comparisons, tuning environment variables. |
 
 TKGPU provides:
 

@@ -3,6 +3,7 @@
 #include <string.h>
 #include "../../../compat/tk/TKGPUWindow.H"
 #include "../../../widgets/TKGPUWidgetInternal.H"
+#include "../../../widgets/ttk/tree/TKGPUTree.H"
 #include "TKGPUUtf8.H"
 #ifdef TKGPU_D3D11_PRESENT
 #include "TKGPUD3D11Present.H"
@@ -96,6 +97,10 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
             if(c) { SetCursor(c); return TRUE; }
         }
         const tg_widget *g=tg_ui_get(u,tg_ui_hit(u,p.x,p.y));
+        if(u->drag_tree||(g&&g->kind==TG_TREEVIEW&&tg_tree_resize_hit(u,g,p.x,p.y)>=0)) {
+            HCURSOR cursor=LoadCursorA(NULL,MAKEINTRESOURCEA(32644));
+            if(cursor) { SetCursor(cursor); return TRUE; }
+        }
         const int sizegrip=g&&g->kind==TG_SIZEGRIP;
         const char *name=NULL;
         while(g) {

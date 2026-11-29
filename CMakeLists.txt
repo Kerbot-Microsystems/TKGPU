@@ -230,6 +230,10 @@ if(WIN32)
   add_test(NAME windows_default_icon COMMAND tkgpu_windows_icon_tests
     "$<TARGET_FILE:tkgpu_compat>" "${CMAKE_CURRENT_SOURCE_DIR}/assets/tkgpu-logo.ico"
     "$<TARGET_FILE:tkgpu_demo>")
+  set_source_files_properties(tests/platform/TKGPUWindowsTreeTests.C PROPERTIES LANGUAGE C)
+  add_executable(tkgpu_windows_tree_tests tests/platform/TKGPUWindowsTreeTests.C)
+  target_link_libraries(tkgpu_windows_tree_tests PRIVATE tkgpu_compat user32)
+  add_test(NAME windows_tree_interactions COMMAND tkgpu_windows_tree_tests)
 elseif(TKGPU_X11 AND X11_FOUND)
   target_compile_definitions(tkgpu_compat PRIVATE TKGPU_X11_HOST=1)
   target_link_libraries(tkgpu_compat PRIVATE X11::X11)

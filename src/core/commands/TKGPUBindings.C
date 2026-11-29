@@ -152,7 +152,7 @@ static tg_event_kind sequence(const char *s) {
         else if(!strcmp(p,"B1-Motion")) base=BIND_DRAG;
         else if(!strcmp(p,"B2-Motion")) base=BIND_MID_DRAG;
         else if(!strcmp(p,"B3-Motion")) base=BIND_RIGHT_DRAG;
-        else if(!strcmp(p,"Double-Button-1")||!strcmp(p,"Double-ButtonPress-1")) base=BIND_DOUBLE;
+        else if(!strcmp(p,"Double-1")||!strcmp(p,"Double-Button-1")||!strcmp(p,"Double-ButtonPress-1")) base=BIND_DOUBLE;
         else if(!mods&&!strcmp(p,"Enter")) base=TG_ENTER;
         else if(!mods&&!strcmp(p,"Leave")) base=TG_LEAVE;
         else if(!mods&&(!strcmp(p,"Key")||!strcmp(p,"KeyPress"))) base=TG_KEY_DOWN;
@@ -570,7 +570,7 @@ int tg_binding_dispatch(tg_interp *i,tg_event e) {
         kind=i->binding_capture_button==2?BIND_MID_DRAG:i->binding_capture_button==3?BIND_RIGHT_DRAG:BIND_DRAG;
     } else if(e.kind==TG_POINTER_UP) {
         tg_id captured=i->binding_capture;
-        if(captured&&(!i->binding_capture_button||btn==i->binding_capture_button)) {
+        if(captured&&(!i->binding_capture_button||(btn?btn:1u)==i->binding_capture_button)) {
             i->binding_capture=0; i->binding_capture_button=0;
             e.target=captured;
         }

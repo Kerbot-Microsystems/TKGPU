@@ -621,21 +621,29 @@ static unsigned advance(const tg_tree *t,unsigned k,unsigned *depth) {
     while(k&&!t->rows[k].next) { k=t->rows[k].parent; if(*depth) (*depth)--; }
     return k?t->rows[k].next:0;
 }
+int tg_tree_resize_hit(const tg_ui *u,const tg_widget *w,int x,int y) {
+    const tg_tree *t=w->tree;
+    if(!t||w->state==TG_STATE_DISABLED||x<w->rect.x||x>=w->rect.x+w->rect.w) return -1;
+    int hh=t->show_head?tree_head_height(tree_row_height(u,w)):0;
+    if(y<w->rect.y||y>=w->rect.y+hh) return -1;
+    int widths[COLS+1]; compute_col_widths(t,w->rect.w,widths);
+    int edge=w->rect.x-t->scroll_x;
+    for(unsigned k=t->show_tree?0:1;k<=t->nc;k++) {
+        edge+=widths[k];
+        if(abs(x-edge)<=5) return (int)k;
+    }
+    return -1;
+}
 /* Drag state belongs to the tree; the UI captures its widget until release. */
 int tg_tree_resize(const tg_ui *u,tg_widget *w,int phase,int x,int y) {
     tg_tree *t=w->tree; if(!t||w->state==TG_STATE_DISABLED) return 0;
     if(phase==0) {
-        int hh=t->show_head?tree_head_height(tree_row_height(u,w)):0;
-        if(y<w->rect.y||y>=w->rect.y+hh) return 0;
-        int widths[COLS+1]; compute_col_widths(t,w->rect.w,widths);
-        int edge=w->rect.x-t->scroll_x;
-        for(unsigned k=t->show_tree?0:1;k<=t->nc;k++) {
-            edge+=widths[k];
-            if(abs(x-edge)<=5) {
-                /* Freeze displayed widths so stretched neighbours do not jump. */
-                for(unsigned j=t->show_tree?0:1;j<=t->nc;j++) t->width[j]=widths[j];
-                t->drag_column=(int)k; t->drag_x=x; t->drag_width=widths[k]; return 1;
-            }
+        int column=tg_tree_resize_hit(u,w,x,y);
+        if(column>=0) {
+            int widths[COLS+1]; compute_col_widths(t,w->rect.w,widths);
+            /* Freeze displayed widths so stretched neighbours do not jump. */
+            for(unsigned j=t->show_tree?0:1;j<=t->nc;j++) t->width[j]=widths[j];
+            t->drag_column=column; t->drag_x=x; t->drag_width=widths[column]; return 1;
         }
         return 0;
     }

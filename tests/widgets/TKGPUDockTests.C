@@ -1,8 +1,11 @@
 #include "TKGPUUi.H"
+#include "../../src/core/TKGPUCoreInternal.H"
 #include <stdio.h>
 #include <string.h>
 #define CHECK(x) do { if(!(x)) { fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x); return 1; } } while(0)
-#define E(s,v) CHECK(tg_eval(i,s)==TG_OK&&!strcmp(tg_result(i),v))
+#define E(s,v) do { int rc=tg_eval(i,s); if(rc!=TG_OK||strcmp(tg_result(i),v)) { fprintf(stderr,"FAIL %d: %s => [%s], expected [%s]\n",__LINE__,s,tg_result(i),v); return 1; } } while(0)
+static uint64_t now_ms=100;
+static int clock_ms(uint64_t *value) { *value=now_ms; return 1; }
 int main(void) {
     tg_dock d={0}; const int anchors[]={0,0,0,0,760,0,0,560};
     tg_dock_begin(&d,100,100,5,5);
@@ -43,6 +46,17 @@ int main(void) {
     CHECK(tg_ui_post(u,(tg_event){TG_POINTER_UP,other,125,130,0})==TG_OK);
     CHECK(tg_interp_dispatch_input(i));
     E("set release","130");
+    i->tk_clock=clock_ms;
+    E("bind .bar <Double-1> {set short_double 1}","");
+    E("bind .bar <Double-Button-1>","set short_double 1");
+    CHECK(tg_ui_post(u,(tg_event){TG_POINTER_DOWN,bar,5,5,1})==TG_OK);
+    CHECK(tg_interp_dispatch_input(i));
+    CHECK(tg_ui_post(u,(tg_event){TG_POINTER_UP,bar,5,5,1})==TG_OK);
+    CHECK(tg_interp_dispatch_input(i));
+    now_ms=200;
+    CHECK(tg_ui_post(u,(tg_event){TG_POINTER_DOWN,bar,5,5,1})==TG_OK);
+    CHECK(tg_interp_dispatch_input(i));
+    E("set short_double","1");
     E("frame .parent",".parent");
     E("frame .parent.a -width 20",".parent.a");
     E("frame .parent.b -width 20",".parent.b");

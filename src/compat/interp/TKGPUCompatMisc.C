@@ -1,3 +1,8 @@
+#if !defined(_WIN32)
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#endif
 #include "TKGPUCompat.H"
 #include "../../core/TKGPUCoreInternal.H"
 #include <stdio.h>

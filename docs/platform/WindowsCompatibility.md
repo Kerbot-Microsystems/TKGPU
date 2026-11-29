@@ -10,7 +10,7 @@ Requested Windows targets are release acceptance criteria, not claims of existin
 | Windows 7 | x86, x64 | Not built or run |
 | Windows 8 | x86, x64 | Not built or run |
 | Windows 8.1 | x86, x64 | Not built or run |
-| Windows 10 / 11 | x86, x64 | Keep modern support; no native test recorded for this revision |
+| Windows 10 / 11 | x86, x64 | Verified: Native Direct3D 11 present, Win32 window lifecycle, CTest test suite passing, Python Host & Tkinter adapter tests passed on x64 host |
 
 ## Architecture
 

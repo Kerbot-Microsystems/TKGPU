@@ -22,7 +22,11 @@ int main(void) {
     E(".l curselection","0");
     E(".l configure -state disabled; .l insert end hidden; .l size","2");
     E(".l configure -state normal; .l insert end C D E F G; .l see end","");
-    E(".l nearest 0","3");
+    E(".l nearest 9999","6");
+    CHECK(tg_eval(i,".l yview")==TG_OK);
+    double first,last; CHECK(sscanf(tg_result(i),"%lf %lf",&first,&last)==2&&last==1.0);
+    CHECK(tg_eval(i,".l nearest 0")==TG_OK);
+    int top; CHECK(sscanf(tg_result(i),"%d",&top)==1&&top==(int)(first*7+0.5));
     tg_ui *copy=tg_snapshot_create(u); CHECK(copy);
     E(".l delete 0 end; .l size","0");
     char *args[]={".l","size"},out[64];

@@ -170,20 +170,20 @@ TKGPU provides **zero-copy raw RGBA bulk transfer**:
 
 | Tkinter Feature | Status | Notes |
 | :--- | :--- | :--- |
-| `tk.Tk()`, `tk.Toplevel()` | **Complete** | Window creation, title, geometry, icon, protocol, transient. |
-| `tk.Frame`, `tk.Label`, `tk.Button` | **Complete** | Full options, reliefs, active/disabled states, command callbacks. |
-| `tk.Entry` | **Complete** | Insertion, deletion, cursor, selection, xview scrolling, `-show`. |
-| `tk.Canvas` | **Complete** | Shapes, splines, images, text, tags, bindings, coords, scrolling. |
-| `tk.Text` | **Substantial** | Multiline text, named tags, color styles, marks, line metrics. |
-| `tk.Listbox`, `tk.Scrollbar` | **Complete** | Selection, item manipulation, bidirectional scrollbar coupling. |
-| `tk.StringVar`, `IntVar`, etc. | **Complete** | Full variable syncing, traces (`w`, `r`, `u`), foreign thread safe. |
-| `ttk.Notebook` | **Complete** | Tab add/insert/select/forget, traversal, tab configuration. |
-| `ttk.Treeview` | **Substantial** | Hierarchical items, column headers, see, bbox, identify, selection. |
-| `ttk.Combobox` | **Complete** | Values list, dropdown popdown, readonly state, selection events. |
-| `ttk.Progressbar` | **Complete** | Determinate and indeterminate animation modes. |
-| `pack`, `grid`, `place` | **Complete** | Full option set, weights, expansion, padding, propagation. |
-| `bind`, `bind_all` | **Complete** | Mouse, keyboard, configure, virtual events. |
-| `after`, `after_cancel` | **Complete** | Monotonic timer queue, idle callbacks. |
+| `tk.Tk()`, `tk.Toplevel()` | **High Parity** | Window creation, title, geometry, icon, protocol, transient. |
+| `tk.Frame`, `tk.Label`, `tk.Button` | **High Parity** | Core options, reliefs, active/disabled states, command callbacks. |
+| `tk.Entry` | **High Parity** | Insertion, deletion, cursor, selection, xview scrolling, `-show`. |
+| `tk.Canvas` | **High Parity** | Rectangles, ovals, lines, polygons, images, text, tags, bindings, coords, scrolling. (Postscript export unsupported). |
+| `tk.Text` | **Subset** | Multiline text, named tags, color styles, marks, line metrics. (Embedded windows/images in text unsupported). |
+| `tk.Listbox`, `tk.Scrollbar` | **High Parity** | Selection, item manipulation, bidirectional scrollbar coupling. |
+| `tk.StringVar`, `IntVar`, etc. | **High Parity** | Full variable syncing, traces (`w`, `r`, `u`), foreign thread safe via `_safe_var_del`. |
+| `ttk.Notebook` | **High Parity** | Tab add/insert/select/forget, traversal, tab configuration. |
+| `ttk.Treeview` | **Subset** | Hierarchical items, column headers, see, bbox, identify, selection. (Arbitrary displaycolumns unsupported). |
+| `ttk.Combobox` | **High Parity** | Values list, dropdown popdown, readonly state, selection events. |
+| `ttk.Progressbar` | **High Parity** | Determinate and indeterminate animation modes. |
+| `pack`, `grid`, `place` | **High Parity** | Standard option set, weights, expansion, padding, propagation. |
+| `bind`, `bind_all` | **High Parity** | Mouse, keyboard, configure, virtual events. |
+| `after`, `after_cancel` | **High Parity** | Monotonic timer queue, idle callbacks. |
 
 ---
 

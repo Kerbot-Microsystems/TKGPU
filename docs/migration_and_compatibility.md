@@ -26,13 +26,13 @@ from tkinter import ttk
 
 | Tkinter Component / Feature | Stock Tk 8.6 | TKGPU Engine | Migration Guidance |
 | :--- | :--- | :--- | :--- |
-| **All Standard Tk & Ttk Widgets** | Supported | **Fully Supported** | 100% drop-in compatible. No code changes required. |
-| **Geometry Managers (`pack`, `grid`, `place`)** | Supported | **Fully Supported** | Identical layout math and propagation behavior. |
-| **Canvas 2D Shapes & Splines** | Supported | **Fully Supported** | Renders with smooth antialiasing and retained scene graphs. |
-| **Event Loop & Timers (`after`, `bind`)**| Supported | **Fully Supported** | Monotonic timer priority queue; immune to system clock shifts. |
-| **Multi-Threaded UI Updates** | Crashes / Deadlocks | **Thread-Safe Mailbox** | Background threads can queue calls safely via `Host.submit_call`. |
-| **PIL / Pillow Image Display** | Slow Base64 PPM | **Fast Zero-Copy RGBA** | Direct bulk memory copy; 38x faster photo transfers. |
-| **External Tcl C Extensions (raw `Tcl_Interp*`)**| Supported | Opt-in Stubs | Opaque host ABI does not expose raw internal C pointers unless configured via `TKGPU_EnableReferenceStubs`. |
+| **Core Tk & Ttk Widget Families** | Supported | **High Parity Subset** | Drop-in compatible for standard UI applications. Advanced or platform-specific niche options return explicit defaults or errors. |
+| **Geometry Managers (`pack`, `grid`, `place`)** | Supported | **High Parity** | Standard layout options, propagation, and weights supported. |
+| **Canvas 2D Shapes & Splines** | Supported | **High Parity** | Retained scene items (rectangles, lines, ovals, text, images, splines) render with smooth antialiasing. |
+| **Event Loop & Timers (`after`, `bind`)**| Supported | **High Parity** | Monotonic timer priority queue; standard mouse, keyboard, and virtual event bindings. |
+| **Multi-Threaded UI Updates** | Crashes / Deadlocks | **Thread-Safe Mailbox** | Background threads can queue calls safely via `Host.submit_call` or `root.after`. |
+| **PIL / Pillow Image Display** | Slow Base64 PPM | **Fast Zero-Copy RGBA** | Direct bulk memory copy through ABI 1.2+ photo write interface. |
+| **External Tcl C Extensions (raw `Tcl_Interp*`)**| Supported | **Not Drop-in** | Opaque host ABI does not expose raw internal C pointers unless configured via `TKGPU_EnableReferenceStubs`. |
 
 ---
 

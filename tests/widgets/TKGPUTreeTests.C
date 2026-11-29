@@ -51,10 +51,12 @@ int main(void) {
     CHECK(CALL(".t","bbox","missing")==TG_ERROR);
     CHECK(CALL(".t","identify","row",sx,"9999")==TG_OK&&!out[0]);
     tg_id id=tg_ui_find(u,".t");
-    CHECK(tg_ui_apply_event(u,(tg_event){TG_POINTER_DOWN,id,5,25,0},script,sizeof script));
+    CHECK(tg_ui_apply_event(u,(tg_event){TG_POINTER_DOWN,id,bx+5,by+bh/2,0},script,sizeof script));
     CHECK(CALL(".t","item","p","-open")==TG_OK&&!strcmp(out,"0"));
-    CHECK(tg_ui_apply_event(u,(tg_event){TG_POINTER_DOWN,id,5,25,0},script,sizeof script));
-    CHECK(tg_ui_apply_event(u,(tg_event){TG_POINTER_DOWN,id,70,45,0},script,sizeof script));
+    CHECK(tg_ui_apply_event(u,(tg_event){TG_POINTER_DOWN,id,bx+5,by+bh/2,0},script,sizeof script));
+    CHECK(CALL(".t","item","p","-open")==TG_OK&&!strcmp(out,"1"));
+    CHECK(CALL(".t","bbox","b")==TG_OK&&sscanf(out,"%d %d %d %d",&bx,&by,&bw,&bh)==4);
+    CHECK(tg_ui_apply_event(u,(tg_event){TG_POINTER_DOWN,id,bx+bw/2,by+bh/2,0},script,sizeof script));
     CHECK(CALL(".t","selection")==TG_OK&&!strcmp(out,"b"));
     tg_canvas *a=tg_canvas_create(280,90),*b=tg_canvas_create(280,90); CHECK(a&&b);
     CHECK(tg_ui_paint(u,a)==TG_OK&&tg_ui_paint_parallel(u,b,8,NULL)==TG_OK);

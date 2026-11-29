@@ -83,7 +83,9 @@ int main(void) {
     tg_canvas_fill(c,(tg_rect){INT_MAX,INT_MAX,INT_MAX,INT_MAX},0);
     CHECK(!tg_canvas_damage(c,&r));
     CHECK(tg_canvas_resize(c,0,4)==TG_ERROR&&tg_canvas_width(c)==4);
+    CHECK(tg_canvas_resize(c,4,4)==TG_OK&&tg_canvas_pixels(c)[0]==0x123456);
     CHECK(tg_canvas_resize(c,8,2)==TG_OK&&tg_canvas_height(c)==2);
+    for(int pixel=0;pixel<16;pixel++) CHECK(tg_canvas_pixels(c)[pixel]==0);
     tg_canvas_destroy(c);
     puts("core checks passed"); return 0;
 }

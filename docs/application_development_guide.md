@@ -337,5 +337,5 @@ Before releasing software built on TKGPU into enterprise production, ensure all 
 1. [ ] **Zero Thread Violations:** No background thread directly mutates Tk widgets; all cross-thread operations route through `root.after()` or `Host.submit_call()`.
 2. [ ] **Exception Interception:** `report_callback_exception` is overridden to log tracebacks into rotating disk logs rather than dumping to stdout.
 3. [ ] **Bounded Memory Growth:** Retained scene graphs and canvas objects are tagged and pruned with `.delete(tag)` on tab closure or document unload.
-4. [ ] **Clean DPI Scaling:** Font dimensions and canvas coordinates scale gracefully across high-DPI displays.
+4. [ ] **Clean DPI & Resolution:** Application manifest configures appropriate DPI awareness; font metrics and canvas layouts render cleanly under OS display scaling.
 5. [ ] **Deterministic Shutdown:** Window close protocol (`WM_DELETE_WINDOW`) cancels active timers (`after_cancel`) and terminates background threads cleanly.

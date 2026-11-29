@@ -44,7 +44,7 @@ int main(void) {
        when callbacks live on a custom bindtag rather than the widget. */
     E("frame .drag; place .drag -x 0 -y 0 -width 20 -height 20; frame .other; place .other -x 80 -y 0 -width 20 -height 20","");
     E("bindtags .drag {DragTag}; bind DragTag <B1-Motion> {place .drag -x %X -y %Y}; bind DragTag <ButtonRelease-1> {set released %W}","");
-    E("set released no","");
+    E("set released no","no");
     tg_ui *u=tg_interp_ui(i); tg_id drag=tg_ui_find(u,".drag"),other=tg_ui_find(u,".other");
     CHECK(tg_ui_arrange(u,200,100)==TG_OK);
     CHECK(tg_ui_post(u,(tg_event){TG_POINTER_DOWN,drag,5,5,1})==TG_OK);

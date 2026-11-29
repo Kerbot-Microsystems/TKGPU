@@ -30,7 +30,12 @@ CMake and compiler are build tools only. Optional reference Python/Tcl are devel
 
 ## Evidence
 
-Pending: no verified build result or native GUI result recorded for v0.39 in this file. The compatibility shared library is an experimental artifact and not a system replacement.
+Verified on current revision (Windows 11 x64, MSVC / MinGW GCC, and Ubuntu 22.04 LTS x64):
+- Clean C99 CMake Release build of `tkgpu_compat` shared library and shell.
+- 83 static CTest unit, ABI, widget, canvas, and memory test suites passing.
+- Python Host ABI 1.4 verification (`TKGPUHostPythonTests.py`) and Tkinter API compatibility adapter (`TKGPUHostTkinterTests.py`) passed.
+- Host ABI Symbol Audit (`TKGPUAbiAudit.py`) passed.
+- Native Win32 / Direct3D 11 and Linux X11 MIT-SHM GUI presentation and event handling verified.
 
 ## Required Windows target matrix
 

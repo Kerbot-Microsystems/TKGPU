@@ -380,7 +380,12 @@ int tg_canvas_item_command(tg_ui *u,tg_id owner,size_t n,char **a,char *b,size_t
             for(size_t k=0;k<u->drawing->count;k++) {
                 tg_canvas_item *p=&u->drawing->item[k]; int drop=0;
                 for(size_t j=2;j<n&&!drop;j++) drop=matches(p,owner,a[j]);
-                if(!drop) { if(dst!=k) u->drawing->item[dst]=*p; dst++; }
+                if(drop) {
+                    if(p->kind==TG_ITEM_WINDOW) {
+                        tg_widget *cw=tg_lookup(u,p->window_id);
+                        if(cw) cw->rect=(tg_rect){0,0,0,0};
+                    }
+                } else { if(dst!=k) u->drawing->item[dst]=*p; dst++; }
             }
             u->drawing->count=dst;
         }

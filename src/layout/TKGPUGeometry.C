@@ -5,6 +5,12 @@
 #include "../widgets/ttk/TKGPUContainers.H"
 #include "../widgets/canvas/TKGPUCanvasItems.H"
 #include "TKGPURaster.H"
+#ifdef min
+#undef min
+#endif
+#ifdef max
+#undef max
+#endif
 static int min(int a,int b) { return a<b?a:b; }
 static int max(int a,int b) { return a>b?a:b; }
 int tg_ui_geometry(tg_ui *u,tg_id id,tg_layout layout,tg_rect q) {
@@ -146,7 +152,12 @@ static tg_rect grid_fit(const tg_ui *u,const tg_widget *w,tg_rect r) {
 static void container_insets(const tg_ui *u,const tg_widget *w,int *left,int *top,int *right,int *bottom) {
     int border=w->border_width+w->highlight_width;
     *left=*top=*right=*bottom=border;
-    if(!u->native_toplevels||(w->kind!=TG_FRAME&&w->kind!=TG_LABELFRAME)) return;
+    if(w->kind!=TG_FRAME&&w->kind!=TG_LABELFRAME) return;
+    if(!u->native_toplevels) {
+        /* The bitmap labelframe header also occupies space in core-only scenes. */
+        if(w->kind==TG_LABELFRAME) *top+=12;
+        return;
+    }
     *left+=w->text_padx; *right+=w->text_padx;
     *top+=w->text_pady; *bottom+=w->text_pady;
     if(w->kind==TG_LABELFRAME) {

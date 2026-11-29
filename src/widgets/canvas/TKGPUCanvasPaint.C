@@ -7,6 +7,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#ifdef min
+#undef min
+#endif
+#ifdef max
+#undef max
+#endif
 static int min(int a,int b) { return a<b?a:b; }
 static int max(int a,int b) { return a>b?a:b; }
 static int angle_in_arc(double ang,double start,double extent) {

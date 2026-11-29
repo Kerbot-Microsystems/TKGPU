@@ -16,7 +16,11 @@ int main(void) {
     CHECK(!strcmp(tg_result(i),"1"));
     CHECK(tg_eval(i,".c create line 0 0 19 19 -fill white")==TG_OK);
     CHECK(tg_eval(i,".c create oval 10 0 20 10 -fill blue -outline {}")==TG_OK);
-    CHECK(tg_eval(i,".c create polygon 0 0 2 2")==TG_ERROR);
+    /* Stock Tk accepts degenerate two-point polygons. */
+    CHECK(tg_eval(i,"set degenerate [.c create polygon 0 0 2 2]")==TG_OK);
+    CHECK(tg_eval(i,".c coords $degenerate")==TG_OK&&!strcmp(tg_result(i),"0 0 2 2"));
+    CHECK(tg_eval(i,".c delete $degenerate")==TG_OK);
+    CHECK(tg_eval(i,".c create polygon 0 0 2")==TG_ERROR);
     CHECK(tg_ui_arrange(u,40,40)==TG_OK);
     tg_canvas *c=tg_canvas_create(40,40); CHECK(c);
     CHECK(tg_ui_paint(u,c)==TG_OK);

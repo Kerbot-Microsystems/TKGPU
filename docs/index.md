@@ -19,7 +19,7 @@ Welcome to the official technical documentation for **TKGPU** — an independent
 | **[Rendering Pipeline & Backends](rendering_backends.md)** | Graphics hardware and software rasterizer | Direct3D 11, X11 MIT-SHM, software fallback, parallel scanline rasterization, Uniscribe & Pango/Cairo typography, RGBA8 blending. |
 | **[Python Integration & Tkinter Guide](python_binding.md)** | Python adapter and drop-in Tkinter replacement | `tkgpu.Host`, `tkinter_adapter`, thread-safe mailbox dispatch, zero-copy Pillow image transfer, wantobjects, tagged results. |
 | **[Performance Benchmarks & Tuning](benchmarks_and_tuning.md)** | Benchmarks, profiling and optimization knobs | Comparative benchmarks vs Stock Tcl/Tk 8.6, memory footprint, environment variables, diagnostic tools, conformance testing. |
-| **[Windows Compatibility](platform/WindowsCompatibility.md)** | Windows platform specifications | Modern Windows (10/11) Direct3D 11 present, Win32 ANSI fallback, DPI awareness. |
+| **[Windows Compatibility](platform/WindowsCompatibility.md)** | Windows platform specifications | Modern Windows (10/11) Direct3D 11 present, Win32 ANSI fallback, DWM display scaling. |
 | **[Legal & Distribution Checklist](legal/DEVELOPMENT_AND_DISTRIBUTION.md)** | Licensing and distribution requirements | MIT license, third-party zlib attribution, Unicode Character Database notices. |
 
 ---

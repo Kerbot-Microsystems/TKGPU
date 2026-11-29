@@ -20,8 +20,11 @@ int main(void) {
     CHECK(strcmp(tg_text_native_backend(),"bitmap"));
     tg_canvas *canvas=tg_canvas_create(512,128); CHECK(canvas);
     for(size_t k=0;k<sizeof samples/sizeof samples[0];k++) {
-        int w,h; fprintf(stderr,"Testing %s\n",samples[k].lang);
-        CHECK(tg_text_native_measure(samples[k].text,2,&w,&h)==TG_OK&&w>0&&h>0&&w<=512&&h<=128);
+        int w=0,h=0; fprintf(stderr,"Testing %s\n",samples[k].lang);
+        int rc=tg_text_native_measure(samples[k].text,2,&w,&h);
+        if(rc!=TG_OK||w<=0||h<=0||w>512||h>128)
+            fprintf(stderr,"Native measure: backend=%s rc=%d width=%d height=%d\n",tg_text_native_backend(),rc,w,h);
+        CHECK(rc==TG_OK&&w>0&&h>0&&w<=512&&h<=128);
         tg_canvas_clear(canvas,0);
         CHECK(tg_text_native_draw(canvas,(tg_rect){0,0,512,128},0,0,samples[k].text,2,0xffffff)==TG_OK);
         const uint32_t *p=tg_canvas_pixels(canvas);

@@ -236,8 +236,16 @@ uint32_t tg_pixel_blend(uint32_t dst_rgb, uint32_t src_rgba) {
 | **Zero-Copy Presentation** | Direct Subresource | Direct DIB blit | Yes (MIT-SHM) | No | Direct Layer Blit |
 | **Damage Clipping** | Sub-rect upload | Bounded blit | Sub-rect PutImage | Sub-rect PutImage | Dirty rect draw |
 | **OS Support** | Win 7 / 8 / 10 / 11 | Win 2000 through 11 | Modern Linux/BSD | Any X11 Display | macOS 12+ (Exp.) |
-| **Multi-Monitor DPI** | System & Per-Monitor | System DPI | Xft.dpi / Xrandr | Xft.dpi | Retina 2x auto |
+| **Display & DPI Scaling** | System DWM Virtualization | System DWM Virtualization | X11 Display Scaling (Xft.dpi)| X11 Display Scaling | Retina 2x Point Scaling |
+| **Dynamic Multi-Monitor DPI**| Planned (Roadmap) | Planned (Roadmap) | Planned (Roadmap) | Planned (Roadmap) | Planned (Roadmap) |
 | **Device Loss Recovery** | Automatic GDI switch | N/A | N/A | N/A | N/A |
+
+### 7.1 Display Resolution & DPI Scaling Status
+
+TKGPU currently implements a deterministic 96 DPI logical coordinate baseline:
+- **Windows (Win32 & D3D11):** Renders to viewport at 96 DPI coordinates. On high-DPI displays (125%, 150%, 200%), Windows Desktop Window Manager (DWM) applies DPI virtualization scaling. Native per-monitor dynamic rescale handling (`WM_DPICHANGED`, `GetDpiForWindow`) is an active milestone on the roadmap, but is not currently wired in `TKGPUWinHost.C`.
+- **Linux / POSIX (X11):** Inherits the X display root geometry and scales font rendering via FreeType/Pango if `TKGPU_NATIVE_TEXT=1` is active. Dynamic multi-monitor per-output DPI tracking via XRandR extension events is planned for a future ABI revision.
+- **Verification Note:** Applications targeting high-DPI environments should utilize OS display scaling settings or supply appropriate application-level manifest definitions (`<dpiAware>`) rather than relying on internal runtime per-monitor rescaling.
 
 ---
 

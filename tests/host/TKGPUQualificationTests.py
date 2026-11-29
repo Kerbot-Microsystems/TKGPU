@@ -6,6 +6,9 @@ from TKGPUQualifyHost import ctest_passed
 
 summary = "100% tests passed, 0 tests failed out of 12"
 assert ctest_passed(0, summary, "")
+assert ctest_passed(0, "100% tests passed out of 12", "")
+assert not ctest_passed(0, "100% tests passed, 1 tests failed out of 12", "")
+assert not ctest_passed(0, "1/12 Test #1: host_api ...***Skipped\n100% tests passed out of 12", "")
 assert not ctest_passed(0, "1/12 Test #1: host_api ...***Skipped\n" + summary, "")
 assert not ctest_passed(0, summary, "The following tests did not run: 1 - host_api (Skipped)")
 assert not ctest_passed(0, "No tests were found!!!", "")

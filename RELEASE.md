@@ -30,12 +30,19 @@ CMake and compiler are build tools only. Optional reference Python/Tcl are devel
 
 ## Evidence
 
-Verified on current revision (Windows 11 x64, MSVC / MinGW GCC, and Ubuntu 22.04 LTS x64):
-- Clean C99 CMake Release build of `tkgpu_compat` shared library and shell.
-- 83 static CTest unit, ABI, widget, canvas, and memory test suites passing.
-- Python Host ABI 1.4 verification (`TKGPUHostPythonTests.py`) and Tkinter API compatibility adapter (`TKGPUHostTkinterTests.py`) passed.
-- Host ABI Symbol Audit (`TKGPUAbiAudit.py`) passed.
-- Native Win32 / Direct3D 11 and Linux X11 MIT-SHM GUI presentation and event handling verified.
+Verification evidence is strictly separated into three independent categories so cloud CI runners, physical developer hardware, and OS compatibility targets are never conflated:
+
+### 1. Local Benchmarks (Developer Workstation)
+- **Host:** Physical PC — **AMD Ryzen 7 5700X** (8 cores / 16 threads), **31.9 GiB RAM**, Windows 10 (`10.0.19045`, x86_64), MinGW-W64 GCC 16.2.0 (`-O3 -DNDEBUG`), CPython 3.12.5, revision `c422f47`.
+- **Recorded Measurements:** See [Local Benchmarks & Tuning](docs/benchmarks_and_tuning.md) for reproducible outputs of `TKGPUTkinterBenchmark.py`, `TKGPUHostFFIBenchmark.py`, `TKGPUSceneBenchmark.C`, binary sizes, and `WorkingSetSize` memory footprint.
+
+### 2. CI Tests (GitHub Actions Cloud Infrastructure)
+- **Runners:** GitHub-hosted cloud VMs (`windows-latest` x64 MSVC Release, `ubuntu-latest` x86_64 GCC Release under `Xvfb`), defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+- **Automated Gates:** Clean C99 CMake Release build, full `ctest` suite (unit, ABI, widget, Canvas, Unicode, and platform tests), `tkgpu_host_bundle` build, and `TKGPUQualifyHost.py --require-pillow` uploading `qualification-report.json` on both Windows and Linux. See [CI Tests](docs/ci_tests.md).
+
+### 3. Platform Compatibility
+- **Verified Targets:** Windows 10/11 `x86_64` (CI + local workstation) and Ubuntu Linux `x86_64` (CI under `Xvfb`).
+- **Unverified / Experimental / Contract Targets:** Windows `x86`/`ARM64`, legacy Windows 95/98/XP/Vista/7/8/8.1, non-Ubuntu Linux distros / `AArch64`, BSD, and macOS Cocoa have **not** yet completed runtime qualification. See [Platform Compatibility](docs/platform_compatibility.md) and [Windows Compatibility Contract](docs/platform/WindowsCompatibility.md).
 
 ## Required Windows target matrix
 

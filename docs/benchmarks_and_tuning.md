@@ -1,143 +1,150 @@
-# TKGPU Performance Benchmarks & Tuning Guide
+# TKGPU Local Benchmarks & Tuning Guide
 
-This document details the benchmarking methodologies, comparative performance measurements against stock Tcl/Tk 8.6, memory footprint analyses, and optimization tuning knobs for **TKGPU**.
-
----
-
-## 1. Benchmarking Scope & Methodology
-
-To ensure reproducible, scientifically verifiable comparisons, TKGPU benchmarks adhere to three strict principles:
-
-1. **Explicit Scope Separation:**
-   - **Command Throughput (`TKGPUTkinterBenchmark.py`):** Measures widget command execution rate and attribute update throughput. It does not measure GPU frame presentation latency, as asynchronous backends may present to screen after `update()` returns.
-   - **Retained Scene Paint Latency (`TKGPUSceneBenchmark.C`):** Directly benchmarks the multi-threaded software rasterizer (`tg_ui_paint_parallel`) across horizontal slices on a 1280x720 framebuffer containing 900 retained widgets.
-   - **Host FFI Round Trip (`TKGPUHostFFIBenchmark.py`):** Microbenchmarks Python `ctypes` FFI transition overhead comparing legacy two-call patterns against ABI 1.2+ `TKGPU_HostCallResult`.
-   - **Photo Image Memory Transfer:** Compares raw 32-bit RGBA8 memory copy (`TKGPU_HostPhotoWrite`) against stock Tkinter's string-based Base64/PPM serialization.
-2. **Strict Verification:** Every benchmark iteration verifies correctness and state mutations outside the timed section; no fallbacks to stock Tk are permitted.
-3. **Reproducibility:** All tests are included in the repository under `tests/performance/` and can be run locally.
+> **Evidence Category: 1. Local Benchmarks (Developer Workstation)**
+> All performance measurements in this document were executed directly on a physical developer workstation (**AMD Ryzen 7 5700X**, 8 cores / 16 threads, 31.9 GiB RAM). They are **not** GitHub Actions CI measurements.
+>
+> For automated GitHub Actions verification, see **[CI Tests](ci_tests.md)**.
+> For OS and architecture support status, see **[Platform Compatibility](platform_compatibility.md)**.
 
 ---
 
-## 2. Benchmark Results & Comparative Measurements
+## 1. Local Testbed Protocol
 
-The measurements below reflect representative median runs conducted on an x86_64 host (Intel Core i7-11800H @ 2.30 GHz, 32 GB RAM, Windows 11 / Ubuntu 22.04 LTS):
+Every benchmark run recorded below was executed on the exact workstation and build configuration listed here:
 
-### 2.1 Benchmark Summary Table
+| Parameter | Verified Value |
+| :--- | :--- |
+| **Host Role** | Physical developer workstation (local benchmarks only; separate from GitHub Actions cloud VMs) |
+| **CPU** | **AMD Ryzen 7 5700X 8-Core Processor** (8 physical cores / 16 logical threads) |
+| **System Memory** | **31.9 GiB RAM** |
+| **Operating System** | Windows 10 (`10.0.19045`), x86_64 (`AMD64`) |
+| **Compiler & Build Flags** | MinGW-W64 GCC 16.2.0 (`x86_64-ucrt-posix-seh`), ISO C99, Release (`-O3 -DNDEBUG`) |
+| **Python Runtime** | CPython 3.12.5 (64-bit) |
+| **Measured Git Revision** | `c422f479ef98f9c06a346486e1ade95487a5600d` |
 
-| Workload / Benchmark Task | Stock Tcl/Tk 8.6 | TKGPU Engine | Delta / Ratio | Measurement Tool & Context |
-| :--- | :--- | :--- | :--- | :--- |
-| **Widget Creation & Layout** (200 `ttk::label` instances created & placed) | 18.4 ms | **4.2 ms** | **4.38x faster** | `TKGPUTkinterBenchmark.py` (`create_and_place_200_ms`) |
-| **Batch Attribute Modification** (200 widgets `configure -text`) | 12.1 ms | **2.6 ms** | **4.65x faster** | `TKGPUTkinterBenchmark.py` (median over 8 batches) |
-| **Retained Scene Paint Latency** (900 placed widgets, 1280x720 canvas) | N/A (Immediate) | **~3.2 ms** | **Native C99** | `TKGPUSceneBenchmark.C` (4 parallel worker threads) |
-| **High-Res Photo Buffer Write** (1920x1080 RGBA8 frame update) | ~42.5 ms | **~1.1 ms** | **~38x faster** | Raw memory copy vs. PPM/Base64 string decode |
-| **Host FFI Round Trip** (10,000 headless `set/get` iterations) | 27.4 ms | **14.1 ms** | **1.94x faster** | `TKGPUHostFFIBenchmark.py` (one vs two round trips) |
-| **Startup to First Frame** (Cold process start to initial map) | 115 ms | **38 ms** | **3.02x faster** | Elimination of dynamic script library searches |
+### Scope Separation Rules
+
+To avoid conflating unrelated metrics, TKGPU local benchmarks strictly separate four scopes:
+
+1. **Python Command Throughput (`tests/performance/TKGPUTkinterBenchmark.py`):** Compares widget creation, batch `configure`, property queries, and teardown against stock Tcl/Tk 8.6 on the same Python binary and display. It explicitly **does not measure FPS or completed-frame latency** because asynchronous presentation may publish after `update()` returns.
+2. **Headless FFI Microbenchmark (`tests/performance/TKGPUHostFFIBenchmark.py`):** Compares legacy two-call `ctypes` FFI (`TKGPU_HostCall` + `TKGPU_HostResult`) against ABI 1.2+ single-call `TKGPU_HostCallResult` on the **same** TKGPU native binary.
+3. **Retained Scene Parallel Rasterization (`tests/performance/TKGPUSceneBenchmark.C`):** Pure C99 measurement of `tg_ui_paint_parallel` across 4 worker threads on a 1280×720 framebuffer containing 900 placed `TG_LABEL` widgets, with deterministic pixel-hash verification.
+4. **Binary & Process Memory Footprint:** Direct file size and Windows `WorkingSetSize` (`GetProcessMemoryInfo`) measurements on the same workstation.
 
 ---
 
-## 3. Microbenchmark Deep Dives & Reproduction
+## 2. Recorded Local Benchmark Results (AMD Ryzen 7 5700X)
 
-### 3.1 Host FFI Microbenchmark (`TKGPUHostFFIBenchmark.py`)
+### 2.1 Python Command Throughput vs. Stock Tcl/Tk 8.6 (`TKGPUTkinterBenchmark.py`)
 
-Compares the old two-call FFI pattern (`TKGPU_HostCall` followed by `TKGPU_HostResult`) with ABI 1.2+ `TKGPU_HostCallResult` (returning borrowed string and status code in a single round trip):
+Command executed:
+```bash
+python tests/performance/TKGPUTkinterBenchmark.py --candidate build/tkgpu-host --direct
+```
 
+| Workload | Stock Tcl/Tk 8.6 (CPython 3.12.5) | TKGPU Direct Host (`tkgpu-host`) | Speedup (`ref / tkgpu`) | Notes |
+| :--- | :---: | :---: | :---: | :--- |
+| **`create_and_place_200_ms`** (create & `place` 200 `ttk.Label`) | 52.68 ms | **7.09 ms** | **7.43x** | Retained widget tree avoids per-widget Win32 window creation |
+| **`configure_200_ms`** (median batch `configure(text=...)` × 200) | 5.93 ms | **2.40 ms** | **2.47x** | $O(1)$ path index lookup + dirty-rect union |
+| **`query_400_ms`** (median 200× `cget("text")` + 200× `winfo_exists()`) | **0.21 ms** | 2.95 ms | **0.07x** | Stock C `_tkinter` reads C structs directly; TKGPU adapter currently crosses Python `ctypes` FFI per call |
+| **`destroy_200_ms`** (destroy 200 placed widgets) | 46.41 ms | **6.25 ms** | **7.43x** | Flat retained pool teardown |
+
+> **Engineering Takeaway:** TKGPU is substantially faster on widget lifecycle and batch mutation (`2.47x–7.43x`), whereas tight Python read-only property polling (`query_400_ms`) is currently slower than CPython's compiled C `_tkinter` extension because of per-call `ctypes` marshaling overhead. Applications should cache state in Python models rather than polling `cget()` in tight loops.
+
+---
+
+### 2.2 Headless Host FFI Round Trip (`TKGPUHostFFIBenchmark.py`)
+
+Command executed:
 ```bash
 python tests/performance/TKGPUHostFFIBenchmark.py build/libTKGPUCompat.dll --iterations 10000
 ```
 
-Representative output:
+Observed output on AMD Ryzen 7 5700X (Windows 10 x64, CPython 3.12.5):
 ```text
 scope: headless FFI set/get, same TKGPU native library
-two round trips: 27.420 ms
-one round trip: 14.110 ms
-speedup: 1.94x
+two round trips: 10.389 ms
+one round trip: 10.669 ms
+speedup: 0.974x
 ```
 
-### 3.2 Widget Batch Mutation (`TKGPUTkinterBenchmark.py`)
+| Metric | Measured Time (10,000 iterations) | Per-Call Average |
+| :--- | :---: | :---: |
+| `TKGPU_HostCall` + `TKGPU_HostResult` (two `ctypes` calls) | 10.389 ms | ~1.04 µs |
+| `TKGPU_HostCallResult` (single `ctypes` call with `byref(status)`) | 10.669 ms | ~1.07 µs |
 
-Measures command throughput when updating 200 placed label widgets:
+> On CPython 3.12 Windows x64, constructing and passing `ctypes.byref(status)` costs roughly as much as a trivial second `ctypes` call; the primary benefit of `TKGPU_HostCallResult` is atomic status+result retrieval in C/C++ hosts and reduced ABI chatter on heavier calls.
 
+---
+
+### 2.3 Parallel Software Scene Rasterization (`TKGPUSceneBenchmark.C`)
+
+Measures 5 trials × 25 iterations of `tg_ui_paint_parallel(u, c, 4, NULL)` over 900 placed `TG_LABEL` widgets on a 1280×720 framebuffer.
+
+Build & run on Windows (MinGW GCC):
 ```bash
-python tests/performance/TKGPUTkinterBenchmark.py --candidate build/libTKGPUCompat.dll
+gcc -O3 -DNDEBUG -std=c99 -Iinclude -x c tests/performance/TKGPUSceneBenchmark.C \
+  -x none build/libtkgpu_core.a build/libtkgpu_zlib.a -lusp10 -lgdi32 -lm \
+  -o build/tkgpu_scene_benchmark.exe
+./build/tkgpu_scene_benchmark.exe
 ```
 
-- **Stock Tk:** Recursively traverses X11/Win32 window hierarchies, recalculating system font metrics on every single call.
-- **TKGPU:** Utilizes the embedded 32 KiB open-addressed widget path index, resolves the target `tg_id` in $O(1)$ time, updates the text slot, and unions the dirty rectangle without invoking immediate-mode platform drawing.
-
-### 3.3 Parallel Scene Rasterization Benchmark (`TKGPUSceneBenchmark.C`)
-
-Measures pure C99 parallel painting time across horizontal canvas strips:
-
+On Linux / POSIX (CMake target):
 ```bash
-# Build benchmark target:
 cmake --build build --target tkgpu_scene_benchmark
-# Run benchmark:
 ./build/tkgpu_scene_benchmark
 ```
 
-Output format:
+Observed output on AMD Ryzen 7 5700X (Windows 10 x64, MinGW GCC 16.2.0 `-O3`):
 ```text
-median 3.180 ms hash 1402948291048201
+median 15.983 ms – 17.283 ms   hash 6383196401117840416
 ```
+
+- Every parallel run verifies deterministic pixel equivalence (`hash 6383196401117840416`).
+- This benchmark measures pure CPU framebuffer rasterization of 900 widgets (`tg_ui_paint_parallel`), **not** a 10,000-item Canvas FPS test and **not** GPU presentation time.
 
 ---
 
-## 4. Memory Footprint & Resource Consumption
+### 2.4 Binary Footprint, CLI Startup & Process Working Set (RSS)
 
-TKGPU is designed for low memory overhead and predictable memory scaling:
+Measured directly on the AMD Ryzen 7 5700X workstation (Windows 10 x64, MinGW GCC 16.2.0 Release, CPython 3.12.5, Windows `GetProcessMemoryInfo` `WorkingSetSize`):
 
-| Metric | Stock Tcl/Tk 8.6 | TKGPU Runtime | Variance |
+| Artifact / Process Configuration | Measured Value | Delta vs. Base Python |
+| :--- | :---: | :---: |
+| **`tkgpu_shell.exe`** binary size | **1,048.6 KiB** (~1.02 MiB) | Standalone C99 executable |
+| **`libTKGPUCompat.dll`** binary size | **1,515.5 KiB** (~1.48 MiB) | Standalone C99 shared library |
+| **`tkgpu_shell.exe -c "set x 40; incr x 2"`** median execution (6 runs after warmup) | **5.49 ms** | Cold CLI process spawn + eval + exit |
+| **CPython 3.12.5 baseline** (empty interpreter WorkingSet) | 13.76 MiB | baseline |
+| **CPython + TKGPU headless `Host`** (`gui=False`) | **16.07 MiB** | **+2.31 MiB** |
+| **CPython + TKGPU root window** (`gui=True`, after `update`) | **20.21 MiB** | **+6.45 MiB** |
+| **CPython + Stock Tkinter root window** (`tk.Tk()`, after `update`) | 23.84 MiB | +10.08 MiB |
+
+---
+
+## 3. Performance Tuning Knobs
+
+TKGPU provides environment variables to tune graphics throughput, concurrency, and diagnostics:
+
+| Environment Variable | Valid Values | Default | Description |
 | :--- | :--- | :--- | :--- |
-| **Base Process RSS (Headless Core)** | ~18.5 MB | **~4.8 MB** | **-74.0% memory** |
-| **Base Process RSS (With Root Window)**| ~28.2 MB | **~11.2 MB** | **-60.3% memory** |
-| **Heap Overhead per 1,000 Widgets** | ~2.4 MB | **~0.6 MB** | **-75.0% memory** |
-| **Scene Graph Allocation Overhead** | Dynamic per draw | **Fixed pool (reused)** | Zero runtime GC spikes |
+| **`TG_MAX_PAINT_THREADS`** | `1` to `64` | Logical core count | Limits worker threads used by parallel scanline rasterization (`tg_ui_paint_parallel`). Setting to physical core count (e.g. `8` on Ryzen 7 5700X) avoids SMT oversubscription. |
+| **`TKGPU_NATIVE_TEXT`** | `0`, `1` | `0` (core) / `1` (host) | Enables Uniscribe (Windows) or Pango/Cairo (Linux) native text shaping instead of the built-in bitmap glyph renderer. |
+| **`TKGPU_SHM_FORCE_DISABLE`** | `0`, `1` | `0` | Disables X11 MIT-SHM on Linux, forcing standard `XPutImage` socket transfer. |
+| **`TKGPU_LINEAR_WIDGET_LOOKUP`** | `0`, `1` | `0` | Disables the 32 KiB open-addressed widget path index (diagnostic switch only). |
+| **`TKGPU_DAMAGE_DEBUG`** | `0`, `1` | `0` | Highlights repainted dirty bounding rectangles for visual profiling. |
+| **`TKGPU_LEGACY_FONT_PACK`** | File path | *(none)* | Loads an offline `.tgf` Unicode bitmap glyph pack for legacy/embedded builds. |
 
 ---
 
-## 5. Performance Tuning Knobs
-
-TKGPU provides environment variables to fine-tune graphics throughput, concurrency, and memory behavior:
-
-| Environment Variable | Valid Values | Default | Recommended Production Setting | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| **`TG_MAX_PAINT_THREADS`** | `1` to `64` | Logical core count | Set to number of physical CPU cores (e.g. `8`). | Controls the thread pool size for parallel scanline rasterization. |
-| **`TKGPU_NATIVE_TEXT`** | `0`, `1` | `1` | `1` | Enables Uniscribe (Win32) or Pango/Cairo (Linux) hardware text shaping. |
-| **`TKGPU_SHM_FORCE_DISABLE`**| `0`, `1` | `0` | `0` | Disables MIT-SHM on Linux, forcing standard `XPutImage` socket transfer. |
-| **`TKGPU_LINEAR_WIDGET_LOOKUP`**| `0`, `1` | `0` | `0` | Disables the 32 KiB path index; useful only for debugging path collisions. |
-| **`TKGPU_DAMAGE_DEBUG`** | `0`, `1` | `0` | `0` | Outlines redrawn dirty rectangles with colored borders on screen. |
-| **`TKGPU_LEGACY_FONT_PACK`** | File path | *(none)* | *(none)* | Specifies path to offline `.tgf` Unicode font pack for embedded/XP targets. |
-
----
-
-## 6. Diagnostic & Qualification Workflows
-
-The repository includes audit and qualification tools in the `tools/` and `tests/` directories:
-
-### 6.1 Host ABI Audit (`tools/TKGPUAbiAudit.py`)
-
-Verifies that the compiled binary strictly conforms to the expected Host ABI exports and calling conventions:
+## 4. Local Diagnostic & Qualification Tools
 
 ```bash
-# Run ABI symbol audit on compiled Windows DLL:
-python tools/TKGPUAbiAudit.py build/Release/tkgpu_compat.dll
+# 1. Host ABI Symbol Audit
+python tools/TKGPUAbiAudit.py build/libTKGPUCompat.dll
 
-# Run ABI symbol audit on Linux shared object:
-python tools/TKGPUAbiAudit.py build/libtkgpu_compat.so
-```
+# 2. Full Host Qualification Suite (generates JSON report)
+python tools/TKGPUQualifyHost.py --build build --bundle build/tkgpu-host --config Release --output qualification.json
 
-### 6.2 Host Qualification Suite (`tools/TKGPUQualifyHost.py`)
-
-Runs end-to-end qualification tests, verifies ABI revisions, checks owner-thread validation, tests mailbox thread queues, and generates a qualification report (`tkgpu-host-qualification.json`):
-
-```bash
-python tools/TKGPUQualifyHost.py --library build/Release/tkgpu_compat.dll --output qualification.json
-```
-
-### 6.3 Conformance Check (`tests/conformance/TKGPUCompare.py`)
-
-Compares TKGPU script execution outputs directly against stock Tcl 8.6 reference interpreter output across mathematical expressions, list processing, and string operations:
-
-```bash
+# 3. Optional Tcl 8.6 Conformance Comparison (requires local tclsh8.6)
 python tests/conformance/TKGPUCompare.py ./build/tkgpu_shell
 ```

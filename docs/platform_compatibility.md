@@ -1,0 +1,57 @@
+# TKGPU Platform Compatibility Matrix
+
+> **Evidence Category: 3. Platform Compatibility (OS, Architecture & Display Backends)**
+> This document records the verified compatibility status of TKGPU across operating systems, CPU architectures, windowing backends, and DPI/text stacks. Every status label below strictly reflects **recorded evidence** — targets without recorded build and runtime evidence are explicitly marked as unverified or experimental.
+>
+> - For local workstation performance measurements (AMD Ryzen 7 5700X), see **[Local Benchmarks](benchmarks_and_tuning.md)**.
+> - For automated GitHub Actions verification (`windows-latest`, `ubuntu-latest`), see **[CI Tests](ci_tests.md)**.
+> - For legacy Windows acceptance gates, see **[Windows Compatibility Contract](platform/WindowsCompatibility.md)**.
+
+---
+
+## 1. Evidence Tier Definitions
+
+| Tier | Meaning |
+| :--- | :--- |
+| **CI + Local Verified** | Automated GitHub Actions CI passes AND real interactive GUI/benchmark execution has been recorded on physical hardware. |
+| **CI Verified (Headless / Xvfb)** | Automated GitHub Actions CI builds and passes CTest + Python Host qualification under virtual display (`Xvfb`), without separate physical-hardware benchmark records in this repo. |
+| **Source-Implemented / Unverified** | Backend or portable C99 code exists in the repository, but no automated CI job or recorded runtime evidence exists for this OS/architecture combination yet. |
+| **Contract Target (Unverified)** | Explicitly tracked architectural target requiring target-specific toolchain, PE/CRT audit, and real OS/VM runtime verification before support is claimed. |
+
+---
+
+## 2. Operating System & Architecture Matrix
+
+| Platform | Architecture | Windowing & Graphics Backend | Text Shaping Engine | Current Evidence Status | Verification Source |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Windows 10 / 11** | `x86_64` (`AMD64`) | Win32 + Direct3D 11 (optional) / GDI DIB fallback | Uniscribe (`TKGPU_NATIVE_TEXT=1`) / Bitmap fallback | **CI + Local Verified** | GitHub Actions (`windows-latest`, MSVC) + Local PC (Windows 10 `10.0.19045`, AMD Ryzen 7 5700X, MinGW GCC 16.2.0) |
+| **Windows 10 / 11** | `x86`, `ARM64` | Win32 + GDI / D3D11 | Uniscribe / Bitmap fallback | **Source-Implemented / Unverified** | No `x86` or `ARM64` CI runner or runtime evidence recorded |
+| **Ubuntu Linux** | `x86_64` | X11 (MIT-SHM shared memory + `XPutImage` fallback) | Pango/Cairo (`TKGPU_NATIVE_TEXT=1`) / Bitmap fallback | **CI Verified (Xvfb)** | GitHub Actions (`ubuntu-latest`, GCC, `xvfb-run` CTest + `TKGPUQualifyHost.py`) |
+| **Debian / RHEL / Fedora Linux** | `x86_64`, `AArch64` | X11 (MIT-SHM / `XPutImage`) | Pango/Cairo / Bitmap fallback | **Source-Implemented / Unverified** | Portable POSIX/X11 code; no dedicated CI runner or runtime record in repo |
+| **FreeBSD / OpenBSD** | `x86_64` | X11 (`XPutImage` / MIT-SHM) | Pango/Cairo / Bitmap fallback | **Source-Implemented / Unverified** | Portable POSIX/X11 code; no BSD CI or runtime evidence recorded |
+| **macOS (12+)** | `arm64`, `x86_64` | Experimental Cocoa (`TKGPUCocoaHost.m`) | Built-in bitmap fallback | **Experimental / Unverified** | Source adapter only; no macOS CI runner or runtime qualification recorded |
+| **Windows 7 / 8 / 8.1** | `x86`, `x86_64` | Win32 + GDI / D3D11 | Uniscribe / Bitmap fallback | **Contract Target (Unverified)** | See [Windows Compatibility Contract](platform/WindowsCompatibility.md) |
+| **Windows Vista** | `x86`, `x86_64` | Win32 + GDI | Uniscribe / Bitmap fallback | **Contract Target (Unverified)** | See [Windows Compatibility Contract](platform/WindowsCompatibility.md) |
+| **Windows XP (SP3)** | `x86` | Legacy Win32 GDI (`-DTKGPU_LEGACY_WINDOWS_TARGET=xp`) | Uniscribe / `.tgf` font pack | **Contract Target (Unverified)** | Experimental build profile; requires XP VM & PE/CRT import audit |
+| **Windows 95 / 98 / 98 SE** | `x86` | Legacy Win32 GDI ANSI (`-DTKGPU_LEGACY_WINDOWS=ON`) | Built-in bitmap / `.tgf` font pack | **Contract Target (Unverified)** | Experimental build profile; requires Win9x-safe CRT, PE audit & VM run |
+
+---
+
+## 3. Display Scaling (DPI) & Windowing Scope
+
+| Capability | Windows (`TKGPUWinHost.C`) | Linux X11 (`TKGPUX11Host.C`) |
+| :--- | :--- | :--- |
+| **Logical Coordinate Baseline** | 96 DPI (OS DWM virtualization scales windows automatically on HiDPI displays) | 96 DPI logical pixel coordinates |
+| **Dynamic Per-Monitor DPI (`WM_DPICHANGED` / `GetDpiForWindow`)** | **Not yet implemented** (planned roadmap item) | N/A |
+| **XRandR Dynamic DPI / Multi-Monitor Scaling** | N/A | **Not yet implemented** (planned roadmap item) |
+| **Wayland Native Protocol** | N/A | **Not implemented** (runs on Wayland via XWayland) |
+| **Custom Window Embedding (`winfo id`)** | Supported (`HWND`) | Supported (`Window` XID) |
+
+---
+
+## 4. Compatibility Scope vs. Stock Tcl/Tk 8.6
+
+TKGPU implements a **High-Parity Subset** of Tcl/Tk 8.6 and Python `tkinter`, **not** a 100% drop-in replacement for arbitrary legacy Tcl/Tk applications or binary Tcl C extensions.
+
+- **Supported without modification:** Standard Tk/Ttk widget trees, `pack`/`grid`/`place` layout, retained Canvas vector/image/text/window items, `after` timers, virtual/pointer/keyboard event bindings, `ttk::style` themes, and Python `tkgpu.Host` / `tkgpu.tkinter_adapter`.
+- **Out of scope / Not drop-in:** Arbitrary third-party binary Tcl C extensions expecting raw internal `Tcl_Interp` / `Tk_Window` layouts (unless explicitly bridged via optional reference stubs), native Wayland, and unverified historical OS targets listed in Section 2.

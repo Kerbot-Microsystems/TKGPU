@@ -40,15 +40,17 @@ from tkinter import ttk
 
 Why enterprises migrate from heavy GUI frameworks to TKGPU:
 
-| Metric / Dimension | TKGPU | PyQt6 / PySide6 | wxPython | Electron / Web |
+| Metric / Dimension | TKGPU (Measured on Ryzen 7 5700X Win10 x64) | PyQt6 / PySide6 | wxPython | Electron / Web |
 | :--- | :--- | :--- | :--- | :--- |
 | **License** | **Permissive MIT** | GPL / LGPL (Complex) | LGPL-like | MIT / Chromium |
-| **Runtime Binary Footprint** | **~2 MB** | ~140 MB – 220 MB | ~60 MB | ~180 MB – 300 MB |
-| **Cold Process Startup Time** | **~38 ms** | ~420 ms | ~310 ms | ~1,200 ms |
-| **Base Process Idle Memory (RSS)**| **~11 MB** | ~65 MB | ~48 MB | ~160 MB |
+| **Runtime Binary Footprint** | **~1.48 MiB (`libTKGPUCompat.dll`)** | Typically >100 MB | Typically >50 MB | Typically >150 MB |
+| **Standalone C CLI Eval** | **5.49 ms (`tkgpu_shell.exe`)** | N/A (C++ / Python runtime) | N/A | N/A |
+| **Python GUI WorkingSet Delta** | **+6.45 MiB over base CPython 3.12** | Significantly higher (Qt libs) | Higher (wxWidgets) | Separate Chromium processes |
 | **C99 Embedded Host Support** | **Yes (Pure C99)** | C++ only | C++ only | Node.js / V8 |
-| **Direct Hardware Acceleration** | **D3D11 / X11-SHM**| OpenGL / Vulkan / RHI| Platform Native | Chromium GPU WebGL |
-| **Commercial Distribution Risk** | **Zero (Audit-ready)**| Legal compliance risk| Dependency bloat | High RAM/battery drain |
+| **Presentation Backends** | **D3D11 / GDI / X11-SHM** | OpenGL / Vulkan / RHI | Platform Native | Chromium GPU WebGL |
+| **Commercial Distribution Risk** | **MIT core (see `THIRD_PARTY_NOTICES.md`)** | LGPL/GPL relinking rules | wxWindows license | Chromium bundle size |
+
+> Exact local workstation methodology and full benchmark outputs are recorded in [Local Benchmarks & Tuning](benchmarks_and_tuning.md).
 
 ---
 

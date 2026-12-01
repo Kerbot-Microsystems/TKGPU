@@ -17,9 +17,11 @@ Welcome to the official technical documentation for **TKGPU** — an independent
 | **[Widget Catalog & Reference](widget_catalog.md)** | Exhaustive widget & controls reference | Standard Tk & modern Ttk widgets, option matrices, subcommands, geometry managers (`pack`, `grid`, `place`), event bindings. |
 | **[Canvas & Retained 2D Graphics](canvas_reference.md)** | Canvas vector graphics engine | Retained items, z-ordering, coordinates, transformations, hit testing, drag-panning, HUD and chart drawing examples. |
 | **[Rendering Pipeline & Backends](rendering_backends.md)** | Graphics hardware and software rasterizer | Direct3D 11, X11 MIT-SHM, software fallback, parallel scanline rasterization, Uniscribe & Pango/Cairo typography, RGBA8 blending. |
-| **[Python Integration & Tkinter Guide](python_binding.md)** | Python adapter and drop-in Tkinter replacement | `tkgpu.Host`, `tkinter_adapter`, thread-safe mailbox dispatch, zero-copy Pillow image transfer, wantobjects, tagged results. |
-| **[Performance Benchmarks & Tuning](benchmarks_and_tuning.md)** | Benchmarks, profiling and optimization knobs | Comparative benchmarks vs Stock Tcl/Tk 8.6, memory footprint, environment variables, diagnostic tools, conformance testing. |
-| **[Windows Compatibility](platform/WindowsCompatibility.md)** | Windows platform specifications | Modern Windows (10/11) Direct3D 11 present, Win32 ANSI fallback, DWM display scaling. |
+| **[Python Integration & Tkinter Guide](python_binding.md)** | Python adapter and high-parity Tkinter bridge | `tkgpu.Host`, `tkinter_adapter`, thread-safe mailbox dispatch, zero-copy Pillow image transfer, wantobjects, tagged results. |
+| **[1. Local Benchmarks & Tuning](benchmarks_and_tuning.md)** | Real measurements on developer workstation (AMD Ryzen 7 5700X) | `TKGPUTkinterBenchmark.py`, `TKGPUHostFFIBenchmark.py`, `TKGPUSceneBenchmark.C`, binary/RSS footprint, tuning environment variables. |
+| **[2. CI Tests (GitHub Actions)](ci_tests.md)** | Automated cloud CI verification (`windows-latest`, `ubuntu-latest`) | `.github/workflows/ci.yml` jobs, CTest suite, `tkgpu_host_bundle`, `TKGPUQualifyHost.py --require-pillow`, qualification artifacts. |
+| **[3. Platform Compatibility](platform_compatibility.md)** | OS, architecture & DPI verification matrix | Evidence tiers separating CI-verified, locally verified, experimental, and unverified contract targets. |
+| **[Windows Compatibility Contract](platform/WindowsCompatibility.md)** | Windows platform specifications & legacy gates | Modern Windows (10/11) x64 evidence, legacy Windows 95/98/XP/7 acceptance gates, PE/CRT audit rules. |
 | **[Legal & Distribution Checklist](legal/DEVELOPMENT_AND_DISTRIBUTION.md)** | Licensing and distribution requirements | MIT license, third-party zlib attribution, Unicode Character Database notices. |
 
 ---
@@ -85,15 +87,17 @@ Welcome to the official technical documentation for **TKGPU** — an independent
 
 ## Platform Support Matrix
 
-| Platform | Architecture | Windowing & Graphics Backend | Text Shaping Engine | Status |
+> See **[Platform Compatibility](platform_compatibility.md)** for full evidence tier definitions, DPI scope, and verification sources.
+
+| Platform | Architecture | Windowing & Graphics Backend | Text Shaping Engine | Current Evidence Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Windows 11 / 10** | x86_64, ARM64 | Direct3D 11 (FL 10.0+), GDI Fallback | Uniscribe Native / Fallback Atlas | **Production Ready** |
-| **Windows 7 / 8.1** | x86, x86_64 | Direct3D 11, GDI DIB Present | Uniscribe Native | **Supported** |
-| **Windows XP / 2000** | x86 | Win32 GDI ANSI/Unicode Fallback | Legacy Bitmap Font Pack (`.tgf`) | **Compatible / Legacy** |
-| **Ubuntu / Debian Linux**| x86_64, AArch64 | X11 (MIT-SHM Shared Memory) | Pango/Cairo or Built-in Atlas | **Production Ready** |
-| **RHEL / Fedora Linux** | x86_64 | X11 (MIT-SHM Shared Memory) | Pango/Cairo or Built-in Atlas | **Production Ready** |
-| **FreeBSD / OpenBSD** | x86_64 | X11 (XPutImage / SHM) | Built-in Atlas / Pango | **Supported** |
-| **macOS (12+)** | Apple Silicon, x86_64 | Cocoa Metal / CoreGraphics | CoreText / Built-in Atlas | **Experimental** |
+| **Windows 10 / 11** | `x86_64` | Win32 + Direct3D 11 / GDI Fallback | Uniscribe Native / Bitmap Fallback | **CI + Local Verified** (`windows-latest` MSVC & Ryzen 7 5700X Win10 MinGW) |
+| **Windows 10 / 11** | `x86`, `ARM64` | Win32 + GDI / D3D11 | Uniscribe Native / Bitmap Fallback | **Source-Implemented / Unverified** |
+| **Ubuntu Linux** | `x86_64` | X11 (MIT-SHM / `XPutImage`) | Pango/Cairo / Bitmap Fallback | **CI Verified (Xvfb)** (`ubuntu-latest` GCC) |
+| **Debian / RHEL / Fedora Linux** | `x86_64`, `AArch64` | X11 (MIT-SHM / `XPutImage`) | Pango/Cairo / Bitmap Fallback | **Source-Implemented / Unverified** |
+| **FreeBSD / OpenBSD** | `x86_64` | X11 (`XPutImage` / MIT-SHM) | Pango/Cairo / Bitmap Fallback | **Source-Implemented / Unverified** |
+| **macOS (12+)** | `arm64`, `x86_64` | Experimental Cocoa (`TKGPUCocoaHost.m`) | Built-in Bitmap Fallback | **Experimental / Unverified** |
+| **Windows 95 / 98 / XP / Vista / 7 / 8.1** | `x86`, `x86_64` | Win32 GDI (legacy options for 95/98/XP) | Uniscribe / `.tgf` Font Pack | **Contract Target (Unverified)** |
 
 ---
 

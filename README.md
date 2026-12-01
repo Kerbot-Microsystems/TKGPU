@@ -45,8 +45,10 @@ Comprehensive technical documentation, architecture deep dives, C/Python referen
 | **[Widget Catalog & Layout](docs/widget_catalog.md)** | Complete Tk & modern Ttk widgets, option matrices, geometry managers (`pack`/`grid`/`place`). |
 | **[Canvas & 2D Graphics](docs/canvas_reference.md)** | Retained 2D vector items, z-ordering, hit-testing, HUD overlays, and interactive diagrams. |
 | **[Rendering Pipeline & Backends](docs/rendering_backends.md)** | Direct3D 11, X11 MIT-SHM, parallel CPU rasterizer (`TG_MAX_PAINT_THREADS`), Uniscribe/Pango text. |
-| **[Python & Tkinter Integration](docs/python_binding.md)** | `tkgpu.Host`, drop-in `tkinter_adapter`, thread mailbox, zero-copy Pillow image bridge. |
-| **[Benchmarks & Tuning Guide](docs/benchmarks_and_tuning.md)** | Benchmarks vs stock Tk 8.6, memory footprint comparisons, tuning environment variables. |
+| **[Python & Tkinter Integration](docs/python_binding.md)** | `tkgpu.Host`, high-parity `tkinter_adapter`, thread mailbox, zero-copy Pillow image bridge. |
+| **[1. Local Benchmarks & Tuning](docs/benchmarks_and_tuning.md)** | Real local measurements on developer workstation (AMD Ryzen 7 5700X, 8C/16T, 31.9 GiB RAM) & tuning knobs. |
+| **[2. CI Tests (GitHub Actions)](docs/ci_tests.md)** | Automated verification on GitHub cloud runners (`windows-latest`, `ubuntu-latest`) via `.github/workflows/ci.yml`. |
+| **[3. Platform Compatibility](docs/platform_compatibility.md)** | Verified OS, architecture, backend, and DPI matrix separated by evidence tier. |
 
 TKGPU provides:
 

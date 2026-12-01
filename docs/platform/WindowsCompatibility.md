@@ -10,7 +10,8 @@ Requested Windows targets are release acceptance criteria, not claims of existin
 | Windows 7 | x86, x64 | Not built or run |
 | Windows 8 | x86, x64 | Not built or run |
 | Windows 8.1 | x86, x64 | Not built or run |
-| Windows 10 / 11 | x86, x64 | Verified: Native Direct3D 11 present, Win32 window lifecycle, CTest test suite passing, Python Host & Tkinter adapter tests passed on x64 host |
+| Windows 10 / 11 | x64 | CI + Local Verified: GitHub Actions (`windows-latest` MSVC Release CTest + `TKGPUQualifyHost.py --require-pillow`) and local workstation (Windows 10 `10.0.19045` x64, AMD Ryzen 7 5700X, MinGW GCC 16.2.0) |
+| Windows 10 / 11 | x86, ARM64 | Source-implemented; no `x86` or `ARM64` CI or runtime evidence recorded |
 
 ## Architecture
 

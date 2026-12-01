@@ -253,8 +253,10 @@ void tg_tree_view_fractions(const tg_ui *u,const tg_widget *w,int y,double *firs
         if(total>0) {
             *first=(double)t->scroll_y/total;
             *last=(double)(t->scroll_y+vis)/total;
-            if(*first<0.0) *first=0.0; if(*first>1.0) *first=1.0;
-            if(*last<*first) *last=*first; if(*last>1.0) *last=1.0;
+            if(*first<0.0) *first=0.0;
+            if(*first>1.0) *first=1.0;
+            if(*last<*first) *last=*first;
+            if(*last>1.0) *last=1.0;
         }
     } else {
         int total=total_tree_width(t);
@@ -262,8 +264,10 @@ void tg_tree_view_fractions(const tg_ui *u,const tg_widget *w,int y,double *firs
         if(total>0) {
             *first=(double)t->scroll_x/total;
             *last=(double)(t->scroll_x+vis)/total;
-            if(*first<0.0) *first=0.0; if(*first>1.0) *first=1.0;
-            if(*last<*first) *last=*first; if(*last>1.0) *last=1.0;
+            if(*first<0.0) *first=0.0;
+            if(*first>1.0) *first=1.0;
+            if(*last<*first) *last=*first;
+            if(*last>1.0) *last=1.0;
         }
     }
 }
@@ -477,7 +481,8 @@ int tg_tree_command(const tg_ui *u,tg_widget *w,size_t n,char **a,char *out,size
         }
         if(n==4&&!strcmp(a[2],"moveto")) {
             double f=strtod(a[3],NULL);
-            if(f<0.0) f=0.0; if(f>1.0) f=1.0;
+            if(f<0.0) f=0.0;
+            if(f>1.0) f=1.0;
             t->scroll_y=(int)(f*total+0.5);
         } else if(n==5&&!strcmp(a[2],"scroll")) {
             int amt=(int)strtol(a[3],NULL,10);
@@ -501,7 +506,8 @@ int tg_tree_command(const tg_ui *u,tg_widget *w,size_t n,char **a,char *out,size
         }
         if(n==4&&!strcmp(a[2],"moveto")) {
             double f=strtod(a[3],NULL);
-            if(f<0.0) f=0.0; if(f>1.0) f=1.0;
+            if(f<0.0) f=0.0;
+            if(f>1.0) f=1.0;
             t->scroll_x=(int)(f*total+0.5);
         } else if(n==5&&!strcmp(a[2],"scroll")) {
             int amt=(int)strtol(a[3],NULL,10);

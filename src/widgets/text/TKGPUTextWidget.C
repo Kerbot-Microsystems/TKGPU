@@ -1052,7 +1052,8 @@ int tg_document_command(tg_widget *w,size_t n,char **a,char *out,size_t cap) {
         else if(n==4&&!strcmp(a[2],"moveto")) {
             char *end; errno=0; double fraction=strtod(a[3],&end);
             if(errno||end==a[3]||*end||!(fraction>=-1000000&&fraction<=1000000)) return TG_ERROR;
-            if(fraction<0) fraction=0; if(fraction>1) fraction=1;
+            if(fraction<0) fraction=0;
+            if(fraction>1) fraction=1;
             d->top=clamp_top(w,(int)(fraction*visual_line_count(w)+0.5));
         } else if(n==5&&!strcmp(a[2],"scroll")) {
             char *end; errno=0; long delta=strtol(a[3],&end,10);
@@ -1073,7 +1074,8 @@ int tg_document_command(tg_widget *w,size_t n,char **a,char *out,size_t cap) {
         } else if(n==4&&!strcmp(a[2],"moveto")) {
             char *end; errno=0; double fraction=strtod(a[3],&end);
             if(errno||end==a[3]||*end||!(fraction>=-1000000&&fraction<=1000000)) return TG_ERROR;
-            if(fraction<0) fraction=0; if(fraction>1) fraction=1;
+            if(fraction<0) fraction=0;
+            if(fraction>1) fraction=1;
             d->left=clamp_left(w,(int)(fraction*max_line_width(w)+0.5));
         } else if(n==5&&!strcmp(a[2],"scroll")) {
             char *end; errno=0; long delta=strtol(a[3],&end,10);

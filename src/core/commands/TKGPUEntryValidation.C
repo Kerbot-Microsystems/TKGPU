@@ -104,7 +104,11 @@ static int check(tg_interp *i,tg_id id,const char *proposed,const char *change,i
     return ok;
 }
 static void background_error(tg_interp *i) {
-    char message[MAX_WORD]; snprintf(message,sizeof message,"%s",i->result);
+    char message[MAX_WORD];
+    size_t len=strlen(i->result);
+    if(len>=sizeof message) len=sizeof message-1;
+    memcpy(message,i->result,len);
+    message[len]=0;
     (void)tg_var_store(i,"errorInfo",message);
 }
 int tg_entry_validation_command(tg_interp *i,size_t n,char **a) {

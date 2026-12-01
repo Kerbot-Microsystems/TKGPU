@@ -761,7 +761,7 @@ static int tg_append_option_spec(const tg_ui *u,const tg_widget *w,const char *o
     if(dbclass[0]>='a'&&dbclass[0]<='z') dbclass[0]-=32;
     char fmt[280];
     tg_format_tcl_val(val,fmt,sizeof fmt);
-    char item[512];
+    char item[1024];
     if(bracketed) snprintf(item,sizeof item,"{%s %s %s %s %s} ",opt_name,dbname,dbclass,fmt,fmt);
     else snprintf(item,sizeof item,"%s %s %s %s %s",opt_name,dbname,dbclass,fmt,fmt);
     size_t len=strlen(item);
@@ -1184,7 +1184,8 @@ int tg_ui_command(tg_ui *u,size_t n,char **a,char *b,size_t cap) {
         else if(!strcmp(a[1],"parent")) { const tg_widget *p=tg_ui_get(u,w->parent); return out(b,cap,p?p->path:"",TG_OK); }
         else if(!strcmp(a[1],"name")) { const char *p=strrchr(w->path,'.'); return out(b,cap,w->id==1?".":p?p+1:w->path,TG_OK); }
         else if(!strcmp(a[1],"children")) {
-            if(!cap) return TG_ERROR; b[0]=0;
+            if(!cap) return TG_ERROR;
+            b[0]=0;
             for(size_t k=1;k<u->count;k++) if(u->items[k].parent==id&&!tg_list_append(b,cap,u->items[k].path)) return out(b,cap,"children list too long",TG_ERROR);
             return TG_OK;
         }

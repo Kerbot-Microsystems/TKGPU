@@ -32,7 +32,7 @@ static int index_of(const tg_ui *u,const tg_widget *w,const char *s) {
         return -1;
     }
     char *end; errno=0; long k=strtol(s,&end,10);
-    return !errno&&end!=s&&!*end&&k>=0&&k<w->tab_count?(int)k:-1;
+    return !errno&&end!=s&&!*end&&k>=0&&(unsigned long)k<w->tab_count?(int)k:-1;
 }
 static void changed(tg_ui *u,tg_widget *w,tg_id previous) {
     if(previous!=w->selected)

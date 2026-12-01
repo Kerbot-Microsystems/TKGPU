@@ -103,16 +103,19 @@ static void thick_segment(tg_canvas *c,tg_rect clip,int x0,int y0,int x1,int y1,
         if(dx) {
             double a=-yy*dy/dx,b=(norm2-yy*dy)/dx;
             if(a>b) { double tmp=a;a=b;b=tmp; }
-            if(a>lo) lo=a; if(b<hi) hi=b;
+            if(a>lo) lo=a;
+            if(b<hi) hi=b;
         } else if(yy*dy<0||yy*dy>norm2) continue;
         if(dy) {
             double a=(yy*dx-cross)/dy,b=(yy*dx+cross)/dy;
             if(a>b) { double tmp=a;a=b;b=tmp; }
-            if(a>lo) lo=a; if(b<hi) hi=b;
+            if(a>lo) lo=a;
+            if(b<hi) hi=b;
         } else if(yy*dx< -cross||yy*dx>cross) continue;
         if(lo>hi) continue;
         int l=(int)lo,r=(int)hi;
-        if(l<lo) l++; if(r>hi) r--;
+        if(l<lo) l++;
+        if(r>hi) r--;
         if(l<=r) tg_raster_fill(c,clip,(tg_rect){x0+l,y,r-l+1,1},rgb);
     }
 }
@@ -337,7 +340,8 @@ int tg_canvas_items_paint(const tg_ui *u,const tg_widget *w,tg_canvas *c) {
                 if(q.w<=2||q.h<=2) tg_raster_fill(c,w->rect,q,p->outline);
                 else if(p->dash_on&&p->dash_off) {
                     int on=(int)p->dash_on,step=(int)p->dash_on+(int)p->dash_off,th=(int)rw;
-                    if(th>q.w/2) th=q.w/2; if(th>q.h/2) th=q.h/2;
+                    if(th>q.w/2) th=q.w/2;
+                    if(th>q.h/2) th=q.h/2;
                     if(th<1) th=1;
                     for(int dx=0;dx<q.w;dx+=step) {
                         int seg=dx+on<=q.w?on:q.w-dx;

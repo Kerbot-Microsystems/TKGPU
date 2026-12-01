@@ -137,7 +137,8 @@ static int font_option(tg_canvas_item *p,const char *s) {
         if(seen&&coord(word,&size)&&size) {
             if(size<0) size=-size;
             scale=(size+4)/8;
-            if(scale<1) scale=1; if(scale>16) scale=16;
+            if(scale<1) scale=1;
+            if(scale>16) scale=16;
             break;
         }
         seen=1;
@@ -348,7 +349,8 @@ static int view_command(tg_widget *w,size_t n,char **a,char *b,size_t cap) {
     if(n==4&&!strcmp(a[2],"moveto")) {
         char *end; errno=0; double v=strtod(a[3],&end);
         if(errno||end==a[3]||*end||!(v>=-1000000&&v<=1000000)) return TG_ERROR;
-        if(v<0) v=0; if(v>1) v=1;
+        if(v<0) v=0;
+        if(v>1) v=1;
         *origin=start+(int)(v*total+0.5);
     } else if(n==5&&!strcmp(a[2],"scroll")) {
         int amount; if(!coord(a[3],&amount)) return TG_ERROR;

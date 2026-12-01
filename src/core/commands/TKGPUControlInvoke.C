@@ -44,9 +44,16 @@ static int menu_action(tg_interp *i,const tg_menu_action *a) {
     if(i->tk_invalidate) i->tk_invalidate(i->tk_host);
     return invoke(i,a->command);
 }
+static void copy_result_prefix(char *dst,size_t cap,const char *src) {
+    if(!cap) return;
+    size_t len=strlen(src);
+    if(len>=cap) len=cap-1;
+    memcpy(dst,src,len);
+    dst[len]=0;
+}
 static int menu_refresh(tg_interp *i,tg_id id) {
     if(!i->ui->menu_toggle_count) return TG_OK;
-    char saved[MAX_WORD]; snprintf(saved,sizeof saved,"%s",i->result);
+    char saved[MAX_WORD]; copy_result_prefix(saved,sizeof saved,i->result);
     for(unsigned row=0;row<32;row++) {
         tg_widget *w=tg_lookup(i->ui,id); tg_menu_action binding;
         int rc=tg_menu_binding(w,row,&binding);
@@ -63,7 +70,7 @@ static int publish(tg_interp *i,tg_widget *w) {
     if(!w||!tg_textvar_editable(w->kind)||!w->textvariable[0]) return TG_OK;
     size_t k=tg_var_find(i,w->textvariable);
     if(k<i->count&&!strcmp(i->vars[k].value,w->text)) return TG_OK;
-    char saved[MAX_WORD],key[128],value[1024]; snprintf(saved,sizeof saved,"%s",i->result);
+    char saved[MAX_WORD],key[128],value[1024]; copy_result_prefix(saved,sizeof saved,i->result);
     strcpy(key,w->textvariable); strcpy(value,w->text);
     if(tg_var_store(i,key,value)!=TG_OK) {
         k=tg_var_find(i,key);
@@ -77,7 +84,7 @@ static int scale_store_var(tg_interp *i,tg_widget *w) {
     size_t k=tg_var_find(i,w->variable);
     if(k<i->count&&!strcmp(i->vars[k].value,w->value_text)) return TG_OK;
     char saved[MAX_WORD],key[TG_WIDGET_PATH_CAP],val[32];
-    snprintf(saved,sizeof saved,"%s",i->result);
+    copy_result_prefix(saved,sizeof saved,i->result);
     strcpy(key,w->variable); strcpy(val,w->value_text);
     if(tg_var_store(i,key,val)!=TG_OK) return TG_ERROR;
     return tg_set_result(i,saved,TG_OK);
@@ -86,7 +93,7 @@ static int scale_publish(tg_interp *i,tg_id id) {
     tg_widget *w=tg_lookup(i->ui,id);
     if(!w||w->kind!=TG_SCALE) return TG_OK;
     char saved[MAX_WORD];
-    snprintf(saved,sizeof saved,"%s",i->result);
+    copy_result_prefix(saved,sizeof saved,i->result);
     if(w->variable[0]) (void)scale_store_var(i,w);
     w=tg_lookup(i->ui,id);
     if(w&&w->kind==TG_SCALE&&w->command[0]) {
@@ -131,7 +138,7 @@ int tg_control_refresh(tg_interp *i,size_t n,char **a) {
     }
     if(!w->textvariable[0]||!tg_textvar_kind(w->kind)) return TG_OK;
     size_t k=tg_var_find(i,w->textvariable);
-    char saved[MAX_WORD],key[128],value[1024]; snprintf(saved,sizeof saved,"%s",i->result);
+    char saved[MAX_WORD],key[128],value[1024]; copy_result_prefix(saved,sizeof saved,i->result);
     strcpy(key,w->textvariable); strcpy(value,w->text);
     tg_id id=w->id;
     if(k<i->count) {
@@ -205,7 +212,7 @@ int tg_interp_dispatch_scroll(tg_interp *i) {
             w->canvas_scroll_sent|=mask;
             w->canvas_scroll_last[y*2]=first; w->canvas_scroll_last[y*2+1]=last;
             if(invoke(i,script)!=TG_OK) {
-                char error[MAX_WORD]; snprintf(error,sizeof error,"%s",i->result);
+                char error[MAX_WORD]; copy_result_prefix(error,sizeof error,i->result);
                 (void)tg_var_store(i,"errorInfo",error);
             }
             return 1;

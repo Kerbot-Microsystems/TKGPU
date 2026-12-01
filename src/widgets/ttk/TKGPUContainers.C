@@ -507,6 +507,8 @@ int tg_menu_input(tg_ui *u,tg_event e,char *script,size_t cap) {
     return -1;
 }
 int tg_container_input(tg_ui *u,tg_event e,char *script,size_t cap) {
+    (void)script;
+    (void)cap;
     if(u->drag_pane&&(e.kind==TG_POINTER_MOVE||e.kind==TG_POINTER_UP)) {
         tg_widget *w=tg_lookup(u,u->drag_pane);
         if(w&&w->kind==TG_PANEDWINDOW&&u->drag_sash+1<(int)w->tab_count) (void)sash(u,w,u->drag_sash,w->vertical?e.y-w->rect.y:e.x-w->rect.x,1);

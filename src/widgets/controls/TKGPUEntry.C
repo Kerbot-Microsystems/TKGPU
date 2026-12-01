@@ -161,7 +161,8 @@ static int entry_xview(tg_widget *w,size_t n,char **a,char *out,size_t cap) {
     } else if(n==4&&!strcmp(a[2],"moveto")) {
         char *end; errno=0; double v=strtod(a[3],&end);
         if(errno||end==a[3]||*end||!isfinite(v)) return TG_ERROR;
-        if(v<0) v=0; if(v>1) v=1;
+        if(v<0) v=0;
+        if(v>1) v=1;
         pos=(int)(width*v+0.5);
     } else if(n==5&&!strcmp(a[2],"scroll")) {
         char *end; errno=0; long delta=strtol(a[3],&end,10);

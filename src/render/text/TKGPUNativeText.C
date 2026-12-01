@@ -565,13 +565,15 @@ int tg_text_font_caret(const char *text,const char *font,size_t byte,int *pixel)
 }
 int tg_text_font_hit(const char *text,const char *font,int pixel,size_t *byte) {
     if(!text||!byte) return TG_ERROR;
-    if(!*text) { *byte=0; return TG_OK; } int w,h;
+    if(!*text) { *byte=0; return TG_OK; }
+    int w,h;
     return native(text,1,&w,&h,NULL,(tg_rect){0,0,0,0},0,0,0,byte,&pixel,1,0,font,NULL);
 }
 int tg_text_font_selection(tg_canvas *c,tg_rect clip,int x,int y,const char *text,const char *font,size_t first,size_t last,uint32_t rgb) {
     if(!c||!text||first>last||last>strlen(text)||
        ((unsigned char)text[first]&0xc0)==0x80||((unsigned char)text[last]&0xc0)==0x80) return TG_ERROR;
-    if(first==last) return TG_OK; int w,h;
+    if(first==last) return TG_OK;
+    int w,h;
     return native(text,1,&w,&h,c,clip,x,y,rgb,&first,NULL,0,last,font,NULL);
 }
 

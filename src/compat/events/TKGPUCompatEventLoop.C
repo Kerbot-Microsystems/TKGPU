@@ -92,3 +92,30 @@ int Tcl_DoOneEvent(int flags) {
     if(!(queued_flags&~TKGPU_DONT_WAIT)) queued_flags|=~TKGPU_DONT_WAIT;
     return tg_do_one_event(flags,queued_flags);
 }
+/* Pump due after-timers, queued thread events and idle callbacks while Win32
+   is inside a modal WM_ENTERSIZEMOVE or WM_ENTERMENULOOP loop (when s->busy==1).
+   Never calls tg_window_dispatch() to avoid recursive PeekMessage/DispatchMessage. */
+int tg_pump_modal_events(void) {
+    tg_notifier *s=tg_notifier_get(0);
+    if(!s||!s->queue) return 0;
+    static int modal_active=0;
+    if(modal_active) return 0;
+    modal_active=1;
+    int did_work=0;
+    uint64_t now=0,deadline=0;
+    for(int i=0;i<16;i++) {
+        if(!tg_timer_clock_now(&now)||!tg_timer_next(s->queue,&deadline)||deadline>now) break;
+        if(!tg_timer_dispatch_one(s->queue,now)) break;
+        did_work=1;
+    }
+    for(int i=0;i<16;i++) {
+        if(!tg_thread_event_dispatch(s,~TKGPU_DONT_WAIT)) break;
+        did_work=1;
+    }
+    for(int i=0;i<8;i++) {
+        if(!tg_idle_dispatch(s)) break;
+        did_work=1;
+    }
+    modal_active=0;
+    return did_work;
+}

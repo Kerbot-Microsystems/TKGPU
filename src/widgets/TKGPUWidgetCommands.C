@@ -1,4 +1,5 @@
 #include "TKGPUWidgetInternal.H"
+#include "TKGPUWidgetQuery.H"
 #include "TKGPUText.H"
 #include "TKGPUUtf8.H"
 #include "../core/TKGPUList.H"
@@ -21,7 +22,10 @@
 #include <errno.h>
 static int out(char *b,size_t cap,const char *s,int rc) {
     if(!cap) return TG_ERROR;
-    snprintf(b,cap,"%s",s); return rc;
+    size_t length=strlen(s);
+    if(length>=cap) length=cap-1;
+    memmove(b,s,length); b[length]=0;
+    return rc;
 }
 static int dim(const char *s,int *v) {
     char *end; errno=0; long n=strtol(s,&end,10);
@@ -599,6 +603,7 @@ bad_dock:
 static int widget_cget_value(const tg_ui *u,const tg_widget *w,const char *name,char *b,size_t cap) {
     (void)u;
     if(!name||!*name) return TG_ERROR;
+    if(!strcmp(name,"-text")) return out(b,cap,w->text,TG_OK);
     if(w->kind==TG_COMBOBOX&&!strcmp(name,"-height")) return tg_choice_query(w,name,b,cap);
     if(tg_textvar_editable(w->kind)) {
         static const char *modes[]={"none","focus","focusin","focusout","key","all"};
@@ -653,7 +658,6 @@ static int widget_cget_value(const tg_ui *u,const tg_widget *w,const char *name,
     if(indicator_query>=0) return indicator_query;
     int query=tg_control_query(w,name,b,cap);
     if(query>=0) return query;
-    if(!strcmp(name,"-text")) return out(b,cap,w->text,TG_OK);
     if(!strcmp(name,"-background")||!strcmp(name,"-bg")) {
         if(w->color_alpha==255) snprintf(b,cap,"#%06lx",(unsigned long)w->bg);
         else snprintf(b,cap,"#%06lx%02x",(unsigned long)w->bg,(unsigned)w->color_alpha);
@@ -770,7 +774,24 @@ static int tg_append_option_spec(const tg_ui *u,const tg_widget *w,const char *o
 }
 
 /* Returns -1 for commands outside this subsystem. */
+int tg_ui_read_query(tg_ui *u,size_t n,char **a,char *b,size_t cap) {
+    if(n!=3) return -1;
+    if(!strcmp(a[0],"winfo")&&!strcmp(a[1],"exists"))
+        return out(b,cap,tg_ui_find(u,a[2])?"1":"0",TG_OK);
+    if(a[0][0]=='.'&&!strcmp(a[1],"cget")) {
+        tg_widget *w=tg_lookup(u,tg_ui_find(u,a[0]));
+        if(!w) return out(b,cap,"unknown widget or missing subcommand",TG_ERROR);
+        int tree=tg_tree_command(u,w,n,a,b,cap);
+        if(tree>=0) return tree==TG_OK?tree:out(b,cap,"invalid tree command",TG_ERROR);
+        int rc=widget_cget_value(u,w,a[2],b,cap);
+        return rc>=0?rc:out(b,cap,"unknown option",TG_ERROR);
+    }
+    return -1;
+}
+
 int tg_ui_command(tg_ui *u,size_t n,char **a,char *b,size_t cap) {
+    int query=tg_ui_read_query(u,n,a,b,cap);
+    if(query>=0) return query;
     static const char *names[]={"","frame","label","button","canvas","entry","toplevel","progressbar","separator","scale","scrollbar","labelframe","combobox","spinbox","notebook","treeview","checkbutton","radiobutton","panedwindow","menubutton","sizegrip","menu","listbox","text","message"};
     if(!n) return -1;
     if(!strcmp(a[0],"ttk::notebook::enableTraversal")) {

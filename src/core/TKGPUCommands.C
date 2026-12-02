@@ -2,6 +2,7 @@
 #include "TKGPUExpression.H"
 #include "../widgets/ttk/TKGPUStyle.H"
 #include "../widgets/image/TKGPUImageRegistry.H"
+#include "../widgets/TKGPUWidgetQuery.H"
 #include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
@@ -75,6 +76,13 @@ int tg_execute(tg_interp *i,size_t n,char **a) {
     int trace=tg_trace_command(i,n,a); if(trace>=0) return trace;
     int native=tg_command_dispatch(i,n,a);
     if(native>=0) return native;
+    /* Registry overrides and execution traces retain priority. These reads
+       need neither the window/platform router nor mutation/layout hooks. */
+    int query=tg_ui_read_query(i->ui,n,a,i->result,sizeof i->result);
+    if(query>=0) {
+        if(query==TG_OK&&!strcmp(a[0],"winfo")) i->result_kind=TG_RESULT_INTEGER;
+        return query;
+    }
     if(i->event_command) { int event=i->event_command(i,n,a); if(event>=0) return event; }
     if(i->tk_command) { int window=i->tk_command(i,n,a); if(window>=0) {
         if(window==TG_OK) tg_host_ui_result_kind(i,n,a);

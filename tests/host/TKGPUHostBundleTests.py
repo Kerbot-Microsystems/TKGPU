@@ -24,6 +24,18 @@ with tempfile.TemporaryDirectory() as directory:
     build(source, binary, bundle, "tkgp.dll")
     assert verify(bundle)["release_authorized"] is False
     assert (bundle / "LICENSE.repository.txt").read_text() == "framework test license\n"
+    accelerator = root / "_accelerator.test.pyd"
+    accelerator.write_bytes(b"test accelerator")
+    accelerated_bundle = root / "accelerated-bundle"
+    build(source, binary, accelerated_bundle, "tkgp.dll", accelerator)
+    assert verify(accelerated_bundle)["accelerator"] == accelerator.name
+    (accelerated_bundle / "python/tkgpu" / accelerator.name).write_bytes(b"changed")
+    try:
+        verify(accelerated_bundle)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("changed Python accelerator accepted")
     (bundle / "third_party/unicode/LICENSE.txt").unlink()
     try:
         verify(bundle)

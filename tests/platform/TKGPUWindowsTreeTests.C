@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "TKGPUCompat.H"
+#include "../../src/platform/window/win32/TKGPUWinCursor.H"
 #define CHECK(x) do { if(!(x)) { fprintf(stderr,"FAIL %d: %s (%s)\n",__LINE__,#x,Tcl_GetStringResult(i)); return 1; } } while(0)
 int main(void) {
     SetEnvironmentVariableA("TKGPU_PROBE","1");
@@ -21,17 +22,25 @@ int main(void) {
         CHECK(Tcl_Eval(i,"update")==0);
     }
     CHECK(Tcl_Eval(i,"set chosen")==0&&!strcmp(Tcl_GetStringResult(i),"row"));
-    POINT restore,edge={120,25}; GetCursorPos(&restore); ClientToScreen(hwnd,&edge);
-    SetCursorPos(edge.x,edge.y);
-    SendMessageA(hwnd,WM_SETCURSOR,(WPARAM)hwnd,MAKELPARAM(HTCLIENT,WM_MOUSEMOVE));
-    int cursor_ok=GetCursor()==LoadCursorA(NULL,MAKEINTRESOURCEA(32644));
-    SetCursorPos(restore.x,restore.y); CHECK(cursor_ok);
+    tg_ui *ui=tg_interp_ui(i);
+    CHECK(tg_win_cursor_resource(ui,120,25)==32644);
+    CHECK(tg_win_cursor_resource(ui,350,250)==32512);
+    CHECK(Tcl_Eval(i,".tree configure -cursor hand2")==0);
+    CHECK(tg_win_cursor_resource(ui,20+x+8,20+y+height/2)==32649);
+    CHECK(tg_win_cursor_resource(ui,120,25)==32644);
+    CHECK(Tcl_Eval(i,".tree configure -cursor none")==0);
+    CHECK(tg_win_cursor_resource(ui,20+x+8,20+y+height/2)==0);
+    CHECK(Tcl_Eval(i,".tree configure -cursor {}; .tree state disabled")==0);
+    CHECK(tg_win_cursor_resource(ui,120,25)==32512);
+    CHECK(Tcl_Eval(i,".tree state !disabled")==0);
     SendMessageA(hwnd,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(120,25));
+    CHECK(Tcl_Eval(i,"update")==0);
+    CHECK(tg_win_cursor_resource(ui,350,250)==32644);
     SendMessageA(hwnd,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(150,25));
     SendMessageA(hwnd,WM_LBUTTONUP,0,MAKELPARAM(150,25));
     CHECK(Tcl_Eval(i,"update; .tree column model -width")==0);
     CHECK(!strcmp(Tcl_GetStringResult(i),"130"));
     CHECK(Tcl_Eval(i,"destroy .; update")==0);
     Tcl_DeleteInterp(i);
-    puts("PASS: native double click, resize cursor and column dragging"); return 0;
+    puts("PASS: native double click, deterministic cursor selection and column dragging"); return 0;
 }

@@ -13,10 +13,13 @@ NOTICES = ("THIRD_PARTY_NOTICES.md", "third_party/unicode/LICENSE.txt",
            "third_party/zlib/TKGPU-NOTICE.txt")
 
 
-def expected(library, python_bindings=True):
+def expected(library, python_bindings=True, accelerator=None):
     if library not in LIBRARIES:
         raise ValueError("Unsupported bundle library name")
-    return {library, "LICENSE.repository.txt", "DEVELOPMENT_AND_DISTRIBUTION.md",
+    if accelerator is not None and (not python_bindings or Path(accelerator).name != accelerator or
+            not accelerator.startswith("_accelerator.") or not accelerator.endswith((".pyd", ".so"))):
+        raise ValueError("Invalid Python accelerator inventory name")
+    return ({"python/tkgpu/" + accelerator} if accelerator else set()) | {library, "LICENSE.repository.txt", "DEVELOPMENT_AND_DISTRIBUTION.md",
             "include/TKGPUHost.H"} | set(NOTICES) | (
                 {"python/tkgpu/" + name for name in MODULES} if python_bindings else set())
 
@@ -44,7 +47,7 @@ def verify(root):
     bindings = manifest.get("python_bindings", True)
     if not isinstance(bindings, bool):
         raise ValueError("Invalid Python binding inventory flag")
-    wanted = expected(manifest["library"], bindings)
+    wanted = expected(manifest["library"], bindings, manifest.get("accelerator"))
     if manifest["status"] != "development-only" or manifest["release_authorized"] is not False:
         raise ValueError("Unexpected development manifest status")
     if inventory(root) != wanted | {MANIFEST} or set(manifest["sha256"]) != wanted:
@@ -55,12 +58,12 @@ def verify(root):
     return manifest
 
 
-def build(source, library, root, name):
+def build(source, library, root, name, accelerator=None):
     bindings = [source / "bindings/python/tkgpu" / module for module in MODULES]
     python_bindings = all(path.is_file() for path in bindings)
     if not python_bindings and any(path.exists() for path in bindings):
         raise ValueError("Incomplete Python binding inputs")
-    wanted = expected(name, python_bindings)
+    wanted = expected(name, python_bindings, accelerator.name if accelerator else None)
     if root.is_symlink():
         raise ValueError("Bundle directory may not be a symlink")
     root.mkdir(parents=True, exist_ok=True)
@@ -71,6 +74,8 @@ def build(source, library, root, name):
                "include/TKGPUHost.H": source / "include/TKGPUHost.H"}
     if python_bindings:
         mapping.update({"python/tkgpu/" + module: source / "bindings/python/tkgpu" / module for module in MODULES})
+    if accelerator:
+        mapping["python/tkgpu/" + accelerator.name] = accelerator
     mapping.update({notice: source / notice for notice in NOTICES})
     for key, origin in mapping.items():
         if not origin.is_file():
@@ -83,6 +88,7 @@ def build(source, library, root, name):
         shutil.copyfile(origin, dest)
     manifest = {"schema": 1, "status": "development-only", "release_authorized": False,
                 "python_bindings": python_bindings,
+                "accelerator": accelerator.name if accelerator else None,
                 "library": name, "sha256": {key: sha(root / key) for key in sorted(wanted)},
                 "note": "File inventory only; dependency, provenance and rights review required."}
     (root / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -96,13 +102,14 @@ def main():
     p.add_argument("--source", type=Path)
     p.add_argument("--library", type=Path)
     p.add_argument("--name", choices=LIBRARIES)
+    p.add_argument("--accelerator", type=Path)
     args = p.parse_args()
     if args.verify:
         verify(args.bundle)
     else:
         if not all((args.source, args.library, args.name)):
             p.error("build requires --source, --library and --name")
-        build(args.source, args.library, args.bundle, args.name)
+        build(args.source, args.library, args.bundle, args.name, args.accelerator)
 
 
 if __name__ == "__main__":

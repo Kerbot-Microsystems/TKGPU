@@ -1,5 +1,8 @@
 """Owner-thread Python host for the independent TKGPU ABI."""
 import ctypes as C
+from functools import lru_cache
+import importlib.util
+import os
 import threading
 import weakref
 
@@ -30,6 +33,19 @@ def _decode(value):
     return value.decode("utf-8") if value is not None else ""
 
 
+def _string_vector(args):
+    values = tuple(_encode(arg) for arg in args)
+    return (C.c_char_p * len(values))(*values)
+
+
+class _CallFrame:
+    def __init__(self):
+        self.status = C.c_int()
+        self.kind = C.c_int()
+        self.status_ptr = C.byref(self.status)
+        self.kind_ptr = C.byref(self.kind)
+
+
 class Host:
     def __init__(self, library, gui=False):
         self._dll = native.load(library)
@@ -38,8 +54,13 @@ class Host:
         self._commands = {}
         self._next_command = 0
         self._active = 0
+        # Cache only marshaled immutable arguments, never native results.
+        # Keep retention bounded and release it with this host.
+        self._string_vector = lru_cache(maxsize=1024)(_string_vector)
+        self._call_frames = []
         self._quit = False
         self._mailbox = Mailbox()
+        self._native_call = None
         if not self._handle:
             raise TKGPUError("Could not create TKGPU host")
         ref = weakref.ref(self)
@@ -70,6 +91,13 @@ class Host:
         _callback_pins[self._handle] = (self._dll, dispatch, dispose)
         try:
             self._check(self._dll.TKGPU_HostInit(self._handle, int(gui)))
+            if (os.environ.get("TKGPU_PYTHON_ACCELERATOR") != "0" and
+                    importlib.util.find_spec(__package__ + "._accelerator") is not None):
+                from . import _accelerator
+                functions = ("CallTagged", "Split", "Free", "Double", "Boolean")
+                addresses = [C.cast(getattr(self._dll, "TKGPU_Host" + name), C.c_void_p).value
+                             for name in functions]
+                self._native_call = _accelerator.bind(self._handle, self._dll, TKGPUError, *addresses)
         except BaseException:
             self.close()
             raise
@@ -140,40 +168,59 @@ class Host:
         self._guard()
         if len(args) == 1 and isinstance(args[0], (tuple, list)):
             args = args[0]
-        values = []
-        for arg in args:
-            if arg is None:
-                break
-            values.append(self._value(arg))
-        if not values:
+        if not args:
             return ""
-        vector = (C.c_char_p * len(values))(*values)
+        if self._native_call is not None:
+            self._active += 1
+            try:
+                result = self._native_call(args, tagged)
+            finally:
+                self._active -= 1
+            if result is not NotImplemented:
+                return result
+        if (len(args) <= 8 and
+                all(type(arg) is str and len(arg) <= 256 for arg in args)):
+            vector = self._string_vector(tuple(args))
+            count = len(args)
+        else:
+            values = []
+            for arg in args:
+                if arg is None:
+                    break
+                values.append(self._value(arg))
+            if not values:
+                return ""
+            count = len(values)
+            vector = (C.c_char_p * count)(*values)
+        # A callback can re-enter this host. Its status/kind storage must not
+        # overwrite the outer call's outputs while ctypes has released the GIL.
+        frame = self._call_frames.pop() if self._call_frames else _CallFrame()
         self._active += 1
         try:
-            status = C.c_int()
             if tagged:
-                kind = C.c_int()
-                result = self._dll.TKGPU_HostCallTagged(self._handle, len(values), vector, C.byref(status), C.byref(kind))
+                result = self._dll.TKGPU_HostCallTagged(self._handle, count, vector, frame.status_ptr, frame.kind_ptr)
             else:
-                result = self._dll.TKGPU_HostCallResult(self._handle, len(values), vector, C.byref(status))
-            if status.value or result is None:
+                result = self._dll.TKGPU_HostCallResult(self._handle, count, vector, frame.status_ptr)
+            if frame.status.value or result is None:
                 raise TKGPUError(_decode(result) or "TKGPU operation failed")
             value = _decode(result)
             if tagged:
-                if kind.value == 1:
+                kind = frame.kind.value
+                if kind == 1:
                     return int(value)
-                if kind.value == 2:
+                if kind == 2:
                     return self.getboolean(value)
-                if kind.value == 3:
+                if kind == 3:
                     return self.splitlist(value)
-                if kind.value == 4:
+                if kind == 4:
                     return self.getdouble(value)
-                if kind.value in (5, 6):
-                    convert = int if kind.value == 5 else self.getdouble
+                if kind in (5, 6):
+                    convert = int if kind == 5 else self.getdouble
                     return tuple(convert(item) for item in self.splitlist(value))
             return value
         finally:
             self._active -= 1
+            self._call_frames.append(frame)
 
     def _script(self, fn, script):
         self._guard()
@@ -300,6 +347,10 @@ class Host:
         handle = self._handle
         self._check(self._dll.TKGPU_HostClose(handle))
         self._handle = None
+        if self._native_call is not None:
+            self._native_call.close()
+        self._string_vector.cache_clear()
+        self._call_frames.clear()
         self._commands.clear()
         self._mailbox.close()
         _callback_pins.pop(handle, None)

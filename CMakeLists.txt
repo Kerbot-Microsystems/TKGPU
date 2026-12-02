@@ -232,7 +232,7 @@ if(WIN32)
     "$<TARGET_FILE:tkgpu_demo>")
   set_source_files_properties(tests/platform/TKGPUWindowsTreeTests.C PROPERTIES LANGUAGE C)
   add_executable(tkgpu_windows_tree_tests tests/platform/TKGPUWindowsTreeTests.C)
-  target_link_libraries(tkgpu_windows_tree_tests PRIVATE tkgpu_compat user32)
+  target_link_libraries(tkgpu_windows_tree_tests PRIVATE tkgpu_compat tkgpu_core user32)
   add_test(NAME windows_tree_interactions COMMAND tkgpu_windows_tree_tests)
 elseif(TKGPU_X11 AND X11_FOUND)
   target_compile_definitions(tkgpu_compat PRIVATE TKGPU_X11_HOST=1)
@@ -276,6 +276,18 @@ add_executable(tkgpu_host_tests tests/host/TKGPUHostTests.C)
 target_link_libraries(tkgpu_host_tests PRIVATE tkgpu_compat)
 add_test(NAME host_abi COMMAND tkgpu_host_tests)
 find_package(Python3 COMPONENTS Interpreter QUIET)
+option(TKGPU_PYTHON_ACCELERATOR "Build the optional direct CPython call bridge" ON)
+if(TKGPU_PYTHON_ACCELERATOR AND NOT CMAKE_CROSSCOMPILING AND NOT TKGPU_LEGACY_WINDOWS
+   AND Python3_VERSION VERSION_GREATER_EQUAL "3.10")
+  find_package(Python3 COMPONENTS Interpreter Development.Module QUIET)
+  if(Python3_Development.Module_FOUND)
+    set_source_files_properties(bindings/python/TKGPUPythonCall.C PROPERTIES LANGUAGE C)
+    Python3_add_library(tkgpu_python_accelerator MODULE WITH_SOABI bindings/python/TKGPUPythonCall.C)
+    target_include_directories(tkgpu_python_accelerator PRIVATE include)
+    set_target_properties(tkgpu_python_accelerator PROPERTIES OUTPUT_NAME _accelerator
+      LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/python-accelerator")
+  endif()
+endif()
 if(Python3_Interpreter_FOUND AND NOT CMAKE_CROSSCOMPILING AND NOT TKGPU_LEGACY_WINDOWS)
   add_test(NAME host_bundle_inventory COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/host/TKGPUHostBundleTests.py")
   add_test(NAME host_qualification_evidence COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/host/TKGPUQualificationTests.py")
@@ -284,6 +296,16 @@ if(Python3_Interpreter_FOUND AND NOT CMAKE_CROSSCOMPILING AND NOT TKGPU_LEGACY_W
   add_test(NAME host_tkinter_api COMMAND "${Python3_EXECUTABLE}" -I
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/host/TKGPUHostTkinterTests.py" "$<TARGET_FILE:tkgpu_compat>")
   set_tests_properties(host_tkinter_api PROPERTIES SKIP_RETURN_CODE 77)
+  if(TARGET tkgpu_python_accelerator)
+    add_test(NAME host_python_accelerated COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/host/TKGPUHostPythonTests.py"
+      "$<TARGET_FILE:tkgpu_compat>" "$<TARGET_FILE:tkgpu_python_accelerator>")
+    add_test(NAME host_tkinter_accelerated COMMAND "${Python3_EXECUTABLE}" -I
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/host/TKGPUHostTkinterTests.py"
+      "$<TARGET_FILE:tkgpu_compat>" "$<TARGET_FILE:tkgpu_python_accelerator>")
+    set_tests_properties(host_python_accelerated host_tkinter_accelerated
+      PROPERTIES ENVIRONMENT "TKGPU_PYTHON_ACCELERATOR=1")
+  endif()
 endif()
 # Bundle the direct host without locating, copying or patching _tkinter.
 set(TKGPU_HOST_BUNDLE "${CMAKE_BINARY_DIR}/tkgpu-host" CACHE PATH "Independent host bundle")
@@ -295,11 +317,17 @@ else()
   set(TKGPU_HOST_BUNDLE_LIBRARY libTKGPUCompat.so)
 endif()
 if(Python3_Interpreter_FOUND)
+  set(TKGPU_ACCELERATOR_BUNDLE_ARGS)
+  set(TKGPU_ACCELERATOR_BUNDLE_DEPENDS)
+  if(TARGET tkgpu_python_accelerator)
+    list(APPEND TKGPU_ACCELERATOR_BUNDLE_ARGS --accelerator "$<TARGET_FILE:tkgpu_python_accelerator>")
+    list(APPEND TKGPU_ACCELERATOR_BUNDLE_DEPENDS tkgpu_python_accelerator)
+  endif()
   add_custom_target(tkgpu_host_bundle
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/TKGPUHostBundle.py"
       --source "${CMAKE_CURRENT_SOURCE_DIR}" --library "$<TARGET_FILE:tkgpu_compat>"
-      --name "${TKGPU_HOST_BUNDLE_LIBRARY}" --bundle "${TKGPU_HOST_BUNDLE}"
-    DEPENDS tkgpu_compat VERBATIM)
+      --name "${TKGPU_HOST_BUNDLE_LIBRARY}" --bundle "${TKGPU_HOST_BUNDLE}" ${TKGPU_ACCELERATOR_BUNDLE_ARGS}
+    DEPENDS tkgpu_compat ${TKGPU_ACCELERATOR_BUNDLE_DEPENDS} VERBATIM)
 endif()
 add_executable(tkgpu_compat_tests tests/abi/TKGPUCompatTests.C)
 target_link_libraries(tkgpu_compat_tests PRIVATE tkgpu_compat)

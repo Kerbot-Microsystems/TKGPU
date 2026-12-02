@@ -1,0 +1,303 @@
+{
+  "date": "2026-12-02",
+  "scope": "Python command throughput; excludes completed-frame latency",
+  "python": "3.12.5",
+  "os": "Windows-10-10.0.19045-SP0",
+  "processor": "AMD64 Family 25 Model 33 Stepping 2, AuthenticAMD",
+  "source_revision": "94d43369031b70b6e2b230bce050b99c94a60786",
+  "source_has_uncommitted_changes": true,
+  "protocol": "Five fresh-process comparisons per version, alternating before/after order; median of per-process results. Same Python and display. Stock Tk is remeasured in every comparison. After bundle uses 244 freshly compiled objects.",
+  "source_sha256": {
+    "bindings/python/TKGPUPythonCall.C": "826983a752a1a6cdc4e353690f5fc275ee1d19f554401acd7558afba1e9d4471",
+    "bindings/python/tkgpu/host.py": "2583fc01b080313ebe24a0cee9632c239f268773651a7a229ea954ef383b93d9",
+    "bindings/python/tkgpu/tkinter_adapter.py": "289d452cae963b2afa8d7b9efc71dbc3e042f1af437c67dfb69646a1e77c8522",
+    "src/core/TKGPUCommands.C": "b87517f43640b711b2fa8206bc0d512357fdee22a1c60ddc69ab6608ce994403",
+    "src/widgets/TKGPUWidgetCommands.C": "0282634e1a11895303315c3ca6c40d84ed25abbbd4157d69d15c50185f2d87fa"
+  },
+  "native_sha256": {
+    "before": "de6c6ac8cba824d993f03d8377eff0bd3742677902dfba39c135b8b22ec3e49e",
+    "after": "14559588d71bec967f99d2cdd7e50c064fb9c4cd50e0b6c5ae966956881f9e8a"
+  },
+  "compiled_extension_sha256": "bbf8e8ae0250a427485c5e2b9ee59908d9df59f861c097defbe29a684eca8925",
+  "medians_ms": {
+    "before": {
+      "create_and_place_200_ms": 7.5862,
+      "configure_200_ms": 2.6086,
+      "query_400_ms": 3.0851,
+      "destroy_200_ms": 5.8935
+    },
+    "after": {
+      "create_and_place_200_ms": 6.2869,
+      "configure_200_ms": 1.5783,
+      "query_400_ms": 0.1673,
+      "destroy_200_ms": 4.7159
+    }
+  },
+  "stock_medians_ms": {
+    "create_and_place_200_ms": 52.3709,
+    "configure_200_ms": 6.134,
+    "query_400_ms": 0.21975,
+    "destroy_200_ms": 46.14285
+  },
+  "speedup_before_over_after": {
+    "create_and_place_200_ms": 1.206667833113299,
+    "configure_200_ms": 1.6527909776341634,
+    "query_400_ms": 18.440526001195458,
+    "destroy_200_ms": 1.2497084331728832
+  },
+  "speedup_stock_over_after": {
+    "create_and_place_200_ms": 8.330162719305221,
+    "configure_200_ms": 3.8864601153139455,
+    "query_400_ms": 1.3135086670651523,
+    "destroy_200_ms": 9.784526813545664
+  },
+  "validation": {
+    "fresh_compile_objects": 244,
+    "compile_failures": 0,
+    "ctest_passed": 76,
+    "ctest_total": 77,
+    "ctest_failed": [
+      "windows_tree_interactions: system cursor assertion; test also fails with pre-patch native library"
+    ],
+    "bundle_inventory": "passed separately using a writable temporary-directory helper because default restricted Windows temporary-directory ACLs deny access",
+    "accelerated_host_python": "passed",
+    "accelerated_tkinter": "passed",
+    "ctypes_host_python": "passed",
+    "ctypes_tkinter": "passed"
+  },
+  "runs": {
+    "before": [
+      {
+        "scope": "Python command throughput; excludes completed-frame latency",
+        "candidate_bridge": "direct",
+        "reference": {
+          "create_and_place_200_ms": 53.9841,
+          "configure_200_ms": 6.096,
+          "query_400_ms": 0.2438,
+          "destroy_200_ms": 44.9727
+        },
+        "tkgpu": {
+          "create_and_place_200_ms": 8.2394,
+          "configure_200_ms": 2.8163,
+          "query_400_ms": 3.2951,
+          "destroy_200_ms": 6.3474
+        },
+        "speedup_reference_over_tkgpu": {
+          "create_and_place_200_ms": 6.551945530014321,
+          "configure_200_ms": 2.1645421297447003,
+          "query_400_ms": 0.07398864981335923,
+          "destroy_200_ms": 7.085215993950279
+        }
+      },
+      {
+        "scope": "Python command throughput; excludes completed-frame latency",
+        "candidate_bridge": "direct",
+        "reference": {
+          "create_and_place_200_ms": 50.9253,
+          "configure_200_ms": 5.8317,
+          "query_400_ms": 0.2179,
+          "destroy_200_ms": 44.1236
+        },
+        "tkgpu": {
+          "create_and_place_200_ms": 8.0549,
+          "configure_200_ms": 2.5541,
+          "query_400_ms": 3.0851,
+          "destroy_200_ms": 5.8935
+        },
+        "speedup_reference_over_tkgpu": {
+          "create_and_place_200_ms": 6.322275881761413,
+          "configure_200_ms": 2.283270036412043,
+          "query_400_ms": 0.07062980130303718,
+          "destroy_200_ms": 7.486824467633834
+        }
+      },
+      {
+        "scope": "Python command throughput; excludes completed-frame latency",
+        "candidate_bridge": "direct",
+        "reference": {
+          "create_and_place_200_ms": 53.0014,
+          "configure_200_ms": 5.9999,
+          "query_400_ms": 0.2333,
+          "destroy_200_ms": 47.743
+        },
+        "tkgpu": {
+          "create_and_place_200_ms": 7.2729,
+          "configure_200_ms": 2.5846,
+          "query_400_ms": 3.0824,
+          "destroy_200_ms": 5.846
+        },
+        "speedup_reference_over_tkgpu": {
+          "create_and_place_200_ms": 7.287519421413741,
+          "configure_200_ms": 2.3214036988315407,
+          "query_400_ms": 0.07568777575914873,
+          "destroy_200_ms": 8.16678070475539
+        }
+      },
+      {
+        "scope": "Python command throughput; excludes completed-frame latency",
+        "candidate_bridge": "direct",
+        "reference": {
+          "create_and_place_200_ms": 57.2782,
+          "configure_200_ms": 6.5734,
+          "query_400_ms": 0.22,
+          "destroy_200_ms": 47.4951
+        },
+        "tkgpu": {
+          "create_and_place_200_ms": 7.5862,
+          "configure_200_ms": 2.9979,
+          "query_400_ms": 3.1403,
+          "destroy_200_ms": 6.5856
+        },
+        "speedup_reference_over_tkgpu": {
+          "create_and_place_200_ms": 7.550315045740951,
+          "configure_200_ms": 2.192668201074085,
+          "query_400_ms": 0.07005700092347865,
+          "destroy_200_ms": 7.211962463556851
+        }
+      },
+      {
+        "scope": "Python command throughput; excludes completed-frame latency",
+        "candidate_bridge": "direct",
+        "reference": {
+          "create_and_place_200_ms": 51.7404,
+          "configure_200_ms": 6.1576,
+          "query_400_ms": 0.2158,
+          "destroy_200_ms": 44.278
+        },
+        "tkgpu": {
+          "create_and_place_200_ms": 7.0429,
+          "configure_200_ms": 2.6086,
+          "query_400_ms": 3.0702,
+          "destroy_200_ms": 5.609
+        },
+        "speedup_reference_over_tkgpu": {
+          "create_and_place_200_ms": 7.3464623947521615,
+          "configure_200_ms": 2.3604998849957832,
+          "query_400_ms": 0.07028858054849847,
+          "destroy_200_ms": 7.894098769834195
+        }
+      }
+    ],
+    "after": [
+      {
+        "scope": "Python command throughput; excludes completed-frame latency",
+        "candidate_bridge": "direct",
+        "reference": {
+          "create_and_place_200_ms": 51.6101,
+          "configure_200_ms": 6.7674,
+          "query_400_ms": 0.3029,
+          "destroy_200_ms": 61.5895
+        },
+        "tkgpu": {
+          "create_and_place_200_ms": 12.1009,
+          "configure_200_ms": 2.9468,
+          "query_400_ms": 0.1676,
+          "destroy_200_ms": 6.4979
+        },
+        "speedup_reference_over_tkgpu": {
+          "create_and_place_200_ms": 4.264980290722178,
+          "configure_200_ms": 2.296525044115651,
+          "query_400_ms": 1.8072792362768497,
+          "destroy_200_ms": 9.478369934902046
+        }
+      },
+      {
+        "scope": "Python command throughput; excludes completed-frame latency",
+        "candidate_bridge": "direct",
+        "reference": {
+          "create_and_place_200_ms": 60.3664,
+          "configure_200_ms": 6.6845,
+          "query_400_ms": 0.2192,
+          "destroy_200_ms": 44.3001
+        },
+        "tkgpu": {
+          "create_and_place_200_ms": 6.2869,
+          "configure_200_ms": 1.5783,
+          "query_400_ms": 0.1667,
+          "destroy_200_ms": 4.7159
+        },
+        "speedup_reference_over_tkgpu": {
+          "create_and_place_200_ms": 9.60193418059775,
+          "configure_200_ms": 4.23525312044605,
+          "query_400_ms": 1.3149370125974806,
+          "destroy_200_ms": 9.393774253058801
+        }
+      },
+      {
+        "scope": "Python command throughput; excludes completed-frame latency",
+        "candidate_bridge": "direct",
+        "reference": {
+          "create_and_place_200_ms": 51.5199,
+          "configure_200_ms": 6.1104,
+          "query_400_ms": 0.2195,
+          "destroy_200_ms": 47.313
+        },
+        "tkgpu": {
+          "create_and_place_200_ms": 6.505,
+          "configure_200_ms": 1.5764,
+          "query_400_ms": 0.1673,
+          "destroy_200_ms": 4.6922
+        },
+        "speedup_reference_over_tkgpu": {
+          "create_and_place_200_ms": 7.920046118370484,
+          "configure_200_ms": 3.87617356001015,
+          "query_400_ms": 1.312014345487149,
+          "destroy_200_ms": 10.083329781339245
+        }
+      },
+      {
+        "scope": "Python command throughput; excludes completed-frame latency",
+        "candidate_bridge": "direct",
+        "reference": {
+          "create_and_place_200_ms": 69.9618,
+          "configure_200_ms": 6.253,
+          "query_400_ms": 0.2124,
+          "destroy_200_ms": 50.1118
+        },
+        "tkgpu": {
+          "create_and_place_200_ms": 6.2071,
+          "configure_200_ms": 1.6014,
+          "query_400_ms": 0.1657,
+          "destroy_200_ms": 5.1397
+        },
+        "speedup_reference_over_tkgpu": {
+          "create_and_place_200_ms": 11.271253886678158,
+          "configure_200_ms": 3.904708380167354,
+          "query_400_ms": 1.2818346409173207,
+          "destroy_200_ms": 9.74994649493161
+        }
+      },
+      {
+        "scope": "Python command throughput; excludes completed-frame latency",
+        "candidate_bridge": "direct",
+        "reference": {
+          "create_and_place_200_ms": 51.4348,
+          "configure_200_ms": 6.0619,
+          "query_400_ms": 0.2542,
+          "destroy_200_ms": 44.1429
+        },
+        "tkgpu": {
+          "create_and_place_200_ms": 6.2619,
+          "configure_200_ms": 1.5775,
+          "query_400_ms": 0.1712,
+          "destroy_200_ms": 4.6915
+        },
+        "speedup_reference_over_tkgpu": {
+          "create_and_place_200_ms": 8.213928679793673,
+          "configure_200_ms": 3.8427258320126785,
+          "query_400_ms": 1.4848130841121494,
+          "destroy_200_ms": 9.409122881807525
+        }
+      }
+    ]
+  },
+  "followup_validation": {
+    "date": "2026-12-02",
+    "ctest_passed": 77,
+    "ctest_total": 77,
+    "ctest_failed": [],
+    "bundle_inventory": "passed separately with a writable temporary-directory helper",
+    "cursor_test": "passed; shares explicit client-coordinate cursor selection with WM_SETCURSOR, preserves native double-click and column drag coverage; does not move the system pointer",
+    "integrated_remote_revision": "06f2adf0ee396f1cf133022fb6d8ebacd997839e"
+  }
+}

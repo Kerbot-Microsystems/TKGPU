@@ -46,10 +46,31 @@ python tests/performance/TKGPUTkinterBenchmark.py --candidate build/tkgpu-host -
 | :--- | :---: | :---: | :---: | :--- |
 | **`create_and_place_200_ms`** (create & `place` 200 `ttk.Label`) | 52.68 ms | **7.09 ms** | **7.43x** | Retained widget tree avoids per-widget Win32 window creation |
 | **`configure_200_ms`** (median batch `configure(text=...)` × 200) | 5.93 ms | **2.40 ms** | **2.47x** | $O(1)$ path index lookup + dirty-rect union |
-| **`query_400_ms`** (median 200× `cget("text")` + 200× `winfo_exists()`) | **0.21 ms** | 2.95 ms | **0.07x** | Stock C `_tkinter` reads C structs directly; TKGPU adapter currently crosses Python `ctypes` FFI per call |
+| **`query_400_ms`** (median 200× `cget("text")` + 200× `winfo_exists()`) | **0.21 ms** | 2.95 ms | **0.07x** | Historical Python/`ctypes` adapter; see the updated compiled-bridge measurement below |
 | **`destroy_200_ms`** (destroy 200 placed widgets) | 46.41 ms | **6.25 ms** | **7.43x** | Flat retained pool teardown |
 
-> **Engineering Takeaway:** TKGPU is substantially faster on widget lifecycle and batch mutation (`2.47x–7.43x`), whereas tight Python read-only property polling (`query_400_ms`) is currently slower than CPython's compiled C `_tkinter` extension because of per-call `ctypes` marshaling overhead. Applications should cache state in Python models rather than polling `cget()` in tight loops.
+> These are historical results for the Python/`ctypes` adapter. The query workload includes both `cget` and `winfo_exists`; it does not isolate widget property lookup or establish that reference counting, an arena, or scene traversal caused the difference. Standard `_tkinter` dispatches native Tcl/Tk commands. The direct host originally performed Python argument preparation, `ctypes` calls and redundant integer conversion.
+
+#### 2.1.1 Compiled CPython bridge and native read dispatch (2026-12-02)
+
+Measured on the same Windows 10 x64 workstation and CPython 3.12.5. Five fresh-process comparisons per version alternated the old and updated bundles; each comparison also remeasured stock Tk. Values below are medians of the five TKGPU results and ten stock results. Raw samples, binary hashes and source hashes are in [the measurement report](benchmarks/query_bridge_2026-12-02.json). The report identifies the working tree patch separately from its base Git revision.
+
+| Workload | Previous adapter | Updated compiled bridge | Stock Tcl/Tk | Stock / updated |
+| :--- | ---: | ---: | ---: | ---: |
+| Create and place 200 labels | 7.586 ms | 6.287 ms | 52.371 ms | 8.33x |
+| Configure 200 labels | 2.609 ms | 1.578 ms | 6.134 ms | 3.89x |
+| 200 `cget` + 200 `winfo_exists` | 3.085 ms | 0.167 ms | 0.220 ms | 1.31x |
+| Destroy 200 labels | 5.894 ms | 4.716 ms | 46.143 ms | 9.78x |
+
+The query batch is **18.44x faster than the previous TKGPU adapter** in this comparison. The compiled bridge borrows Python's UTF-8 argument buffers for scalar string/bytes calls, invokes the negotiated host function pointers directly and converts tagged results in C. Common Tkinter `cget`/`winfo exists` calls and already-integer `getint` results avoid Python adapter frames. The core routes these read operations before unrelated platform and mutation handlers, while preserving command overrides and execution traces.
+
+**No widget values or existence results are cached.** Every query executes against current native state, including after Tcl script changes, variable updates, callbacks and widget destruction/recreation. The optional Python-only path uses a bounded cache of marshaled argument vectors, never query results. Unsupported argument shapes retain the existing conversion path. The native host ABI remains 1.4.
+
+Build with CPython development headers to include the optional `_accelerator` module in `tkgpu_host_bundle`. Its filename is specific to the Python interpreter ABI and platform. Set `TKGPU_PYTHON_ACCELERATOR=0` before host creation to exercise the Python/`ctypes` path. The compiled module binds the already-loaded TKGPU library; it does not import stock Tcl/Tk or `_tkinter`.
+
+These measurements cover command throughput, not completed-frame latency, FPS, arbitrary widgets or other operating systems. Reading is modestly faster than stock Tk in this workload; the larger measured advantages are widget lifecycle and batch configuration. Results need remeasurement on each target system.
+
+Validation: all 244 compilation units rebuilt successfully. Both accelerated and Python-only host/Tkinter tests passed. After making the Win32 cursor selection test independent of desktop pointer access, CTest passed **77 of 77 tests** (excluding the separately verified bundle inventory test). The same cursor selection function is used by `WM_SETCURSOR` and the test; coverage includes column separators, dragging, inherited/hidden cursors and disabled widgets. Native double-click and column-drag messages remain covered. The bundle inventory tests passed using a writable temporary-directory helper to avoid restricted Windows temporary-directory ACLs. The follow-up also preserves the newer `06f2adf` modal-loop timer changes from `main`.
 
 ---
 

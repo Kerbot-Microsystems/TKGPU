@@ -96,7 +96,7 @@ def main():
     if not args.candidate:
         parser.error("--candidate is required for an actual comparison")
     def run(candidate):
-        command = [sys.executable, "-I", str(Path(__file__).resolve()), "--worker"]
+        command = [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--worker"]
         if candidate:
             command += ["--candidate", str(candidate.resolve())]
             if args.direct:

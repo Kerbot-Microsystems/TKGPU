@@ -7,6 +7,7 @@ by native.load(). Known core result types are returned when wantobjects is enabl
 import sys
 import types
 import threading
+import weakref
 from concurrent.futures import TimeoutError as FutureTimeout
 from .host import Host, TKGPUError
 from .images import decode_image
@@ -17,9 +18,13 @@ class TkApp(Host):
         super().__init__(library, gui)
         self._photo_names = set()
         self._wantobjects = bool(wantobjects)
+        if self._native_call is not None:
+            self._native_call.attach(weakref.WeakMethod(self.call), weakref.WeakMethod(self.getint), self._wantobjects)
+            self.call = self._native_call.tkcall
+            self.getint = self._native_call.tkgetint
 
     def _base_call(self, *args):
-        return super().call_tagged(*args) if self._wantobjects else super().call(*args)
+        return self._call(self._wantobjects, *args)
 
     def _owner_operation(self, operation, *args):
         if threading.get_ident() == self._owner:
@@ -62,7 +67,15 @@ class TkApp(Host):
         return self._owner_operation(super().splitlist, value)
 
     def getint(self, value):
+        # wantobjects queries already return Python integers. Tkinter calls
+        # getint again (e.g. winfo_exists); do not round-trip them through C.
+        if type(value) is int:
+            return self._owner_operation(self._integer_result, value)
         return self._owner_operation(super().getint, value)
+
+    def _integer_result(self, value):
+        self._guard()
+        return value
 
     def getdouble(self, value):
         return self._owner_operation(super().getdouble, value)
@@ -88,7 +101,8 @@ class TkApp(Host):
             return self._base_call(*args)
         if not self._active and words[0] == "update":
             self.drain_calls()
-        create = len(words) >= 4 and tuple(words[:3]) == ("image", "create", "photo")
+        create = (words[0] == "image" and len(words) >= 4 and
+                  words[1] == "create" and words[2] == "photo")
         configure = (len(words) >= 2 and isinstance(words[0], str) and
                      words[0] in self._photo_names and words[1] in ("config", "configure"))
         if create or configure:
@@ -125,7 +139,7 @@ class TkApp(Host):
             result = (result[0], self.getint(result[1]))
         if create:
             self._photo_names.add(str(words[3]))
-        elif len(words) == 3 and tuple(words[:2]) == ("image", "delete"):
+        elif words[0] == "image" and len(words) == 3 and words[1] == "delete":
             self._photo_names.discard(str(words[2]))
         return result
 
@@ -159,6 +173,8 @@ class TkApp(Host):
     def wantobjects(self, flag=None):
         if flag is not None:
             self._wantobjects = bool(flag)
+            if self._native_call is not None:
+                self._native_call.wantobjects(self._wantobjects)
         return self._wantobjects
 
     def interpaddr(self):

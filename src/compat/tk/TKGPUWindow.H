@@ -92,4 +92,5 @@ void *tg_window_child_host(tg_window *,tg_id);
 void tg_window_sync_child_hosts(tg_window *);
 #endif
 int tg_window_dispatch_close(tg_window *);
+int tg_pump_modal_events(void);
 #endif

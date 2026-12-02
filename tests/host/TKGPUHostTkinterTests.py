@@ -7,6 +7,9 @@ if importlib.util.find_spec("tkinter") is None:
     sys.exit(77)
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "bindings" / "python"))
 from tkgpu.tkinter_adapter import install
+if len(sys.argv) > 2:
+    import tkgpu
+    tkgpu.__path__.append(str(pathlib.Path(sys.argv[2]).resolve().parent))
 
 adapter = install(sys.argv[1])
 import tkinter as tk
@@ -14,6 +17,29 @@ assert sys.modules["_tkinter"] is adapter
 assert adapter.TKGPU_HOST_ABI == 1
 root = tk.Tcl()
 try:
+    if len(sys.argv) > 2:
+        assert root.tk._native_call is not None, "compiled bridge was not loaded"
+    from tkinter import ttk
+    label = ttk.Label(root, text="initial")
+    for text in ("007", "Привіт", ""):
+        label.configure(text=text)
+        assert label.cget("text") == text
+        assert label.winfo_exists() == 1
+    root.tk.wantobjects(False)
+    assert root.tk.call("winfo", "exists", str(label)) == "1"
+    root.tk.wantobjects(True)
+    assert root.tk.call(("winfo", "exists", str(label))) == 1
+    label.destroy()
+    assert label.winfo_exists() == 0
+    # Native query shortcuts must still respect Python command overrides and
+    # preserve string result tags, including numeric-looking callback output.
+    root.tk.createcommand("winfo", lambda *args: "007")
+    assert root.tk.call("winfo", "exists", ".") == "007"
+    root.tk.deletecommand("winfo")
+    root.tk.createcommand(".query_override", lambda *args: "callback")
+    assert root.tk.call(".query_override", "cget", "-text") == "callback"
+    root.tk.deletecommand(".query_override")
+    assert root.tk.call(["winfo", "exists", "."]) == 1
     value = tk.StringVar(root, value="initial")
     assert value.get() == "initial"
     value.set("updated")
@@ -37,6 +63,9 @@ try:
     assert root.tk.call("set", "counter") == 1
     assert root.tk.call("set", "counter", "001") == "001"
     assert root.tk.call("set", "counter") == "001"
+    assert root.tk.getint(root.tk.call("llength", "one two")) == 2
+    assert root.tk.getint("0x10") == 16
+    assert root.tk.getint(1 << 100) == 1 << 100
     root.tk.wantobjects(False)
     assert root.tk.call("llength", "one two") == "2"
     assert root.tk.exprstring("2+3") == "5"
@@ -65,6 +94,7 @@ try:
     errors, results = [], []
     def worker():
         try:
+            assert label.winfo_exists() == 0
             root.tk.createcommand("thread_callback", lambda: threading.get_ident())
             results.append(root.tk.call("thread_callback"))
             root.tk.deletecommand("thread_callback")
@@ -84,4 +114,11 @@ try:
     del value
 finally:
     root.tk.close()
+for operation in (lambda: label.winfo_exists(), lambda: root.tk.getint(1)):
+    try:
+        operation()
+    except tk.TclError:
+        pass
+    else:
+        raise AssertionError("closed host accepted an accelerated operation")
 print("Independent Tkinter API adapter checks passed")

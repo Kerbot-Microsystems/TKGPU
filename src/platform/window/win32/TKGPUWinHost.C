@@ -5,6 +5,7 @@
 #include "../../../widgets/TKGPUWidgetInternal.H"
 #include "../../../widgets/ttk/tree/TKGPUTree.H"
 #include "TKGPUUtf8.H"
+#include "TKGPUWinCursor.H"
 #ifdef TKGPU_D3D11_PRESENT
 #include "TKGPUD3D11Present.H"
 #endif
@@ -36,6 +37,22 @@ static const WCHAR classname[]=L"TKGPU.Preview.MainWindow.Unicode";
 #define WM_UNICHAR 0x0109
 #endif
 #endif
+#ifndef TG_MODAL_TIMER_ID
+#define TG_MODAL_TIMER_ID ((UINT_PTR)0x54475055u)
+#endif
+static void tg_win_pump_modal_frame(HWND hwnd,tg_window *w) {
+    if(!w||!w->alive) return;
+    int worked=tg_pump_modal_events();
+    if(w->interp) {
+        int drained=0;
+        while(drained<1024&&tg_interp_dispatch_input(w->interp)) { drained++; worked=1; }
+    }
+    if(worked||w->dirty||w->layout_dirty) {
+        w->dirty=1;
+        InvalidateRect(hwnd,NULL,FALSE);
+        UpdateWindow(hwnd);
+    }
+}
 static HICON framework_icon(int width,int height) {
     MEMORY_BASIC_INFORMATION region;
     HINSTANCE module=GetModuleHandleA(NULL);
@@ -85,42 +102,8 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         if(LOWORD(lp)!=HTCLIENT) break;
         POINT p;
         if(!GetCursorPos(&p)||!ScreenToClient(hwnd,&p)) break;
-        tg_ui *u=tg_interp_ui(w->interp);
-        int dialog_edges=tg_base_dialog_resize_hit(u,p.x,p.y);
-        if(dialog_edges) {
-            unsigned res=32512;
-            if((dialog_edges==(1|4))||(dialog_edges==(2|8))) res=32642;
-            else if((dialog_edges==(2|4))||(dialog_edges==(1|8))) res=32643;
-            else if(dialog_edges&(1|2)) res=32644;
-            else if(dialog_edges&(4|8)) res=32645;
-            HCURSOR c=LoadCursorA(NULL,MAKEINTRESOURCEA(res));
-            if(c) { SetCursor(c); return TRUE; }
-        }
-        const tg_widget *g=tg_ui_get(u,tg_ui_hit(u,p.x,p.y));
-        if(u->drag_tree||(g&&g->kind==TG_TREEVIEW&&tg_tree_resize_hit(u,g,p.x,p.y)>=0)) {
-            HCURSOR cursor=LoadCursorA(NULL,MAKEINTRESOURCEA(32644));
-            if(cursor) { SetCursor(cursor); return TRUE; }
-        }
-        const int sizegrip=g&&g->kind==TG_SIZEGRIP;
-        const char *name=NULL;
-        while(g) {
-            if(g->cursor_name[0]) { name=g->cursor_name; break; }
-            g=tg_ui_get(u,g->parent);
-        }
-        unsigned resource=32512; /* IDC_ARROW */
-        if(name) {
-            if(!strcmp(name,"none")) { SetCursor(NULL); return TRUE; }
-            if(!strcmp(name,"fleur")||!strcmp(name,"size_all")||!strcmp(name,"move")) resource=32646;
-            else if(!strcmp(name,"hand2")||!strcmp(name,"hand1")||!strcmp(name,"hand")) resource=32649;
-            else if(!strcmp(name,"xterm")||!strcmp(name,"ibeam")) resource=32513;
-            else if(!strcmp(name,"cross")||!strcmp(name,"crosshair")) resource=32515;
-            else if(!strcmp(name,"watch")||!strcmp(name,"wait")) resource=32514;
-            else if(!strcmp(name,"sb_h_double_arrow")||!strcmp(name,"size_we")) resource=32644;
-            else if(!strcmp(name,"sb_v_double_arrow")||!strcmp(name,"size_ns")) resource=32645;
-            else if(!strcmp(name,"size_nw_se")||!strcmp(name,"bottom_right_corner")||!strcmp(name,"top_left_corner")) resource=32642;
-            else if(!strcmp(name,"size_ne_sw")||!strcmp(name,"bottom_left_corner")||!strcmp(name,"top_right_corner")) resource=32643;
-            else if(!strcmp(name,"no")||!strcmp(name,"not_allowed")) resource=32648;
-        } else if(sizegrip) resource=32642;
+        unsigned resource=tg_win_cursor_resource(tg_interp_ui(w->interp),p.x,p.y);
+        if(!resource) { SetCursor(NULL); return TRUE; }
         HCURSOR cursor=LoadCursorA(NULL,MAKEINTRESOURCEA(resource));
         if(!cursor) cursor=LoadCursorA(NULL,MAKEINTRESOURCEA(32512));
         SetCursor(cursor); return TRUE;
@@ -142,27 +125,51 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_ENTERSIZEMOVE:
         w->live_resize=1;
         /* Never publish an old asynchronous frame during the native modal
-           resize loop. The ordinary event pump resumes on exit. */
+           resize loop; drive live animations at 60 FPS via a Win32 timer. */
         if(w->renderer) { tg_async_destroy(w->renderer); w->renderer=NULL; }
+        SetTimer(hwnd,TG_MODAL_TIMER_ID,16,NULL);
         return 0;
     case WM_EXITSIZEMOVE: {
+        KillTimer(hwnd,TG_MODAL_TIMER_ID);
         w->live_resize=0; w->dirty=w->layout_dirty=1;
         RECT cr;
         if(GetClientRect(hwnd,&cr)&&cr.right>0&&cr.bottom>0) {
             tg_window_input(w,TG_CONFIGURE,cr.right,cr.bottom,0);
         }
+        (void)tg_pump_modal_events();
         if(w->interp) {
             int drained=0;
             while(drained<1024&&tg_interp_dispatch_input(w->interp)) drained++;
         }
-        InvalidateRect(hwnd,NULL,FALSE); return 0;
+        InvalidateRect(hwnd,NULL,FALSE); UpdateWindow(hwnd); return 0;
     }
+    case WM_ENTERMENULOOP:
+        SetTimer(hwnd,TG_MODAL_TIMER_ID,16,NULL);
+        return 0;
+    case WM_EXITMENULOOP:
+        KillTimer(hwnd,TG_MODAL_TIMER_ID);
+        return 0;
+    case WM_TIMER:
+        if(wp==TG_MODAL_TIMER_ID) {
+            tg_win_pump_modal_frame(hwnd,w);
+            return 0;
+        }
+        break;
     case WM_SIZE:
         if(wp!=SIZE_MINIMIZED) {
             tg_window_input(w,TG_CONFIGURE,LOWORD(lp),HIWORD(lp),0);
-            if(w->live_resize&&w->interp) {
+            if(w->interp) {
                 int drained=0;
                 while(drained<1024&&tg_interp_dispatch_input(w->interp)) drained++;
+            }
+            if(w->live_resize) {
+                /* Pump due after-timers right after <Configure> so animated
+                   canvases redraw live data immediately instead of clearing. */
+                (void)tg_pump_modal_events();
+                if(w->interp) {
+                    int drained=0;
+                    while(drained<1024&&tg_interp_dispatch_input(w->interp)) drained++;
+                }
             }
         }
         w->dirty=1; InvalidateRect(hwnd,NULL,FALSE);
@@ -198,7 +205,7 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
                 if(gpu<0) w->gpu_present_failed=1;
             }
 #endif
-            if(w->live_resize&&r.right>0&&r.bottom>0) {
+            if((w->live_resize||w->dirty)&&r.right>0&&r.bottom>0) {
                 tg_ui *u=tg_interp_ui(w->interp);
                 int rc=tg_window_select(w,r.right,r.bottom)?TG_OK:TG_ERROR;
                 if(rc==TG_OK&&(tg_canvas_width(w->canvas)!=r.right||tg_canvas_height(w->canvas)!=r.bottom))
@@ -332,6 +339,7 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_CLOSE:
         tg_window_request_close(w); return 0;
     case WM_NCDESTROY: {
+        KillTimer(hwnd,TG_MODAL_TIMER_ID);
         tg_window *restore_main=(w&&w->root!=1&&w->interp)?(tg_window *)Tk_MainWindow(w->interp):NULL;
 #ifdef TKGPU_D3D11_PRESENT
         tg_d3d11_release(w);

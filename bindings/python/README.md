@@ -1,6 +1,14 @@
 # Independent TKGPU Python binding
 
 The native host ABI is versioned by Kerbot Microsystems, not by Tcl/Tk.
+When CPython 3.10+ development headers are available, the build also includes an
+optional `_accelerator` extension for direct scalar calls and common Tkinter
+queries. It uses only the existing independent host ABI; stock `_tkinter` and
+Tcl/Tk are not loaded. The extension is specific to the build's Python ABI and
+platform. Without it, the Python/`ctypes` binding remains available. Set
+`TKGPU_PYTHON_ACCELERATOR=0` before creating a host to use that path explicitly.
+Query results always reflect live native state; only argument marshaling is
+cached in the Python path. See [measured comparisons](../../docs/benchmarks_and_tuning.md#211-compiled-cpython-bridge-and-native-read-dispatch-2026-12-02).
 Build and bundle on the host:
 
 ```sh

@@ -130,7 +130,7 @@
     if(img) {
         if(_frameImage) CGImageRelease(_frameImage);
         _frameImage = img;
-        self.layer.contents = (__bridge id)img;
+        self.layer.contents = (id)img;
         [self setNeedsDisplay];
     }
 }
@@ -149,12 +149,12 @@ typedef struct {
 static tg_ios_window *g_active_ios = NULL;
 
 void *TKGPU_iOSGetRootView(void) {
-    return (g_active_ios && g_active_ios->view) ? (__bridge void *)g_active_ios->view : NULL;
+    return (g_active_ios && g_active_ios->view) ? (void *)g_active_ios->view : NULL;
 }
 
 void TKGPU_iOSAttachView(void *uiview_ptr) {
     if(!g_active_ios || !uiview_ptr) return;
-    UIView *parent = (__bridge UIView *)uiview_ptr;
+    UIView *parent = (UIView *)uiview_ptr;
     if(g_active_ios->view && g_active_ios->view.superview != parent) {
         g_active_ios->view.frame = parent.bounds;
         g_active_ios->view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;

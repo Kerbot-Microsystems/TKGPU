@@ -26,6 +26,7 @@ if(NOT DEFINED ANDROID_PLATFORM)
 endif()
 
 set(TKGPU_ANDROID ON CACHE BOOL "Enable Android NDK native window backend" FORCE)
+set(TKGPU_NATIVE_TEXT OFF CACHE BOOL "Disable desktop Pango/Cairo on Android NDK" FORCE)
 
 if(EXISTS "${TKGPU_ANDROID_NDK}/build/cmake/android.toolchain.cmake")
   include("${TKGPU_ANDROID_NDK}/build/cmake/android.toolchain.cmake")

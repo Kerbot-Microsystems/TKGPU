@@ -133,7 +133,7 @@ if(TKGPU_NATIVE_TEXT AND (NOT TKGPU_LEGACY_WINDOWS OR TKGPU_LEGACY_WINDOWS_TARGE
   elseif(APPLE)
     target_compile_definitions(tkgpu_core PRIVATE TKGPU_TEXT_CORETEXT)
     target_link_libraries(tkgpu_core PUBLIC "-framework CoreText" "-framework CoreGraphics" "-framework CoreFoundation")
-  else()
+  elseif(NOT ANDROID AND NOT TKGPU_ANDROID)
     find_package(PkgConfig QUIET)
     if(PkgConfig_FOUND)
       pkg_check_modules(PANGO QUIET IMPORTED_TARGET pangocairo)

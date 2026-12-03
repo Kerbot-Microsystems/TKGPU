@@ -15,6 +15,7 @@
 | :--- | :--- |
 | **CI + Local Verified** | Automated GitHub Actions CI passes AND real interactive GUI/benchmark execution has been recorded on physical hardware. |
 | **CI Verified (Headless / Xvfb)** | Automated GitHub Actions CI builds and passes CTest + Python Host qualification under virtual display (`Xvfb`), without separate physical-hardware benchmark records in this repo. |
+| **Local VM Verified** | Target-specific PE/CRT build passed static import audit, automated tests passed, AND real interactive application GUI execution (Kerbot Drone on standalone TKGPU, zero stock Tcl/Tk) has been recorded in a live OS VM. |
 | **Source-Implemented / Unverified** | Backend or portable C99 code exists in the repository, but no automated CI job or recorded runtime evidence exists for this OS/architecture combination yet. |
 | **Contract Target (Unverified)** | Explicitly tracked architectural target requiring target-specific toolchain, PE/CRT audit, and real OS/VM runtime verification before support is claimed. |
 
@@ -32,7 +33,8 @@
 | **macOS (12+)** | `arm64`, `x86_64` | Experimental Cocoa (`TKGPUCocoaHost.m`) | Built-in bitmap fallback | **Experimental / Unverified** | Source adapter only; no macOS CI runner or runtime qualification recorded |
 | **Windows 7 / 8 / 8.1** | `x86`, `x86_64` | Win32 + GDI / D3D11 | Uniscribe / Bitmap fallback | **Contract Target (Unverified)** | See [Windows Compatibility Contract](platform/WindowsCompatibility.md) |
 | **Windows Vista** | `x86`, `x86_64` | Win32 + GDI | Uniscribe / Bitmap fallback | **Contract Target (Unverified)** | See [Windows Compatibility Contract](platform/WindowsCompatibility.md) |
-| **Windows XP (SP3)** | `x86` | Legacy Win32 GDI (`-DTKGPU_LEGACY_WINDOWS_TARGET=xp`) | Uniscribe / `.tgf` font pack | **Contract Target (Unverified)** | Experimental build profile; requires XP VM & PE/CRT import audit |
+| **Windows XP (SP3)** | `x86` | Legacy Win32 GDI (`-DTKGPU_LEGACY_WINDOWS=ON -DTKGPU_LEGACY_WINDOWS_TARGET=xp`) | Uniscribe (`TKGPU_NATIVE_TEXT=1`, `Tahoma` / `Lucida Console`) / Bitmap fallback | **Local VM Verified** | PE32 OS 5.1 / MSVCRT (`llvm-mingw` `i686-w64-mingw32-gcc`, 7 base XP DLLs), `72/72` CTest + Python 3.8 x86 host tests, live Kerbot Drone GUI launch in Windows XP Pro SP3 (`5.1.2600`) VirtualBox VM (zero stock Tcl/Tk) |
+| **ReactOS 0.4.16** | `x86` | Legacy Win32 GDI (`-DTKGPU_LEGACY_WINDOWS=ON -DTKGPU_LEGACY_WINDOWS_TARGET=xp`) | Uniscribe (`TKGPU_NATIVE_TEXT=1`, `Tahoma` / `Lucida Console`) / Bitmap fallback | **Local VM Verified** | Same audited XP PE32 / MSVCRT build; live interactive Kerbot Drone GUI (main workspace, Canvas grid/rulers, Combobox, Listbox, Text, Scrollbar, modal dialogs, Ukrainian Uniscribe text) in ReactOS `0.4.16-x86` (`NT 5.2 Build 3790 SP3`) VirtualBox VM (zero stock Tcl/Tk) |
 | **Windows 95 / 98 / 98 SE** | `x86` | Legacy Win32 GDI ANSI (`-DTKGPU_LEGACY_WINDOWS=ON`) | Built-in bitmap / `.tgf` font pack | **Contract Target (Unverified)** | Experimental build profile; requires Win9x-safe CRT, PE audit & VM run |
 
 ---

@@ -52,4 +52,9 @@ def _load(path):
     bind("Free", None, C.c_void_p)
     bind("Event", C.c_int, C.c_int)
     bind("Windows", C.c_int)
+    finalize = getattr(dll, "TKGPU_FinalizeLegacyThread", None)
+    if finalize is not None:
+        finalize.restype = C.c_int
+        finalize.argtypes = ()
+    dll._tkgpu_finalize_legacy_thread = finalize
     return dll

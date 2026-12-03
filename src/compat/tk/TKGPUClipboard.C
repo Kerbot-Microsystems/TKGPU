@@ -13,7 +13,7 @@ static size_t byte_at(const char *text,size_t index) {
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#ifdef TKGPU_LEGACY_WINDOWS
+#if defined(TKGPU_LEGACY_WINDOWS) && !defined(TKGPU_WINDOWS_XP)
 static int put(HWND hwnd,const char *text) {
     WCHAR wide[MAX_WORD];
     int count=MultiByteToWideChar(CP_UTF8,0,text,-1,wide,MAX_WORD);
@@ -44,23 +44,33 @@ static int get(HWND hwnd,char *text,size_t capacity) {
 }
 #else
 static int put(HWND hwnd,const char *text) {
-    int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,-1,NULL,0);
+#ifdef TKGPU_WINDOWS_XP
+    const DWORD mb_flags=0;
+#else
+    const DWORD mb_flags=MB_ERR_INVALID_CHARS;
+#endif
+    int count=MultiByteToWideChar(CP_UTF8,mb_flags,text,-1,NULL,0);
     if(count<1) return 0;
     HGLOBAL memory=GlobalAlloc(GMEM_MOVEABLE,(size_t)count*sizeof(WCHAR)); if(!memory) return 0;
     WCHAR *wide=GlobalLock(memory); if(!wide) { GlobalFree(memory); return 0; }
-    MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,-1,wide,count); GlobalUnlock(memory);
+    MultiByteToWideChar(CP_UTF8,mb_flags,text,-1,wide,count); GlobalUnlock(memory);
     if(!OpenClipboard(hwnd)) { GlobalFree(memory); return 0; }
     int ok=EmptyClipboard()&&SetClipboardData(CF_UNICODETEXT,memory)!=NULL;
     CloseClipboard(); if(!ok) GlobalFree(memory); return ok;
 }
 static int get(HWND hwnd,char *text,size_t capacity) {
+#ifdef TKGPU_WINDOWS_XP
+    const DWORD wc_flags=0;
+#else
+    const DWORD wc_flags=WC_ERR_INVALID_CHARS;
+#endif
     if(!OpenClipboard(hwnd)) return 0;
     HGLOBAL memory=GetClipboardData(CF_UNICODETEXT);
     if(!memory) { CloseClipboard(); return 0; }
     const WCHAR *wide=GlobalLock(memory); if(!wide) { CloseClipboard(); return 0; }
     size_t count=GlobalSize(memory)/sizeof(WCHAR),length=0;
     while(length<count&&wide[length]) length++;
-    int n=length<count&&length<MAX_WORD?WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,wide,(int)length,text,(int)capacity-1,NULL,NULL):0;
+    int n=length<count&&length<MAX_WORD?WideCharToMultiByte(CP_UTF8,wc_flags,wide,(int)length,text,(int)capacity-1,NULL,NULL):0;
     if(n>=0&&(size_t)n<capacity) text[n]=0;
     GlobalUnlock(memory); CloseClipboard(); return n>0;
 }

@@ -7,7 +7,7 @@
 #include <errno.h>
 #include "TKGPUText.H"
 #include "../../widgets/TKGPUWidgetInternal.H"
-#if defined(_WIN32) && !defined(TKGPU_LEGACY_WINDOWS)
+#if defined(_WIN32) && (!defined(TKGPU_LEGACY_WINDOWS) || defined(TKGPU_WINDOWS_XP))
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <wchar.h>
@@ -21,7 +21,11 @@ static int to_utf8(const WCHAR *s,char *out,int cap) {
     return WideCharToMultiByte(CP_UTF8,0,s,-1,out,cap,NULL,NULL)>0;
 }
 static int to_wide(const char *s,WCHAR *out,int cap) {
+#ifdef TKGPU_LEGACY_WINDOWS
+    return MultiByteToWideChar(CP_UTF8,0,s,-1,out,cap)>0;
+#else
     return MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,-1,out,cap)>0;
+#endif
 }
 static int CALLBACK enum_font(const LOGFONTW *font,const TEXTMETRICW *metrics,DWORD type,LPARAM context) {
     (void)metrics; (void)type;
@@ -142,7 +146,9 @@ struct tg_named_fonts { size_t count; unsigned next; named_font items[FONT_LIMIT
 static const char *stock_names[]={"TkDefaultFont","TkTextFont","TkFixedFont","TkMenuFont","TkHeadingFont","TkCaptionFont","TkSmallCaptionFont","TkIconFont","TkTooltipFont"};
 static named_font defaults(void) {
     named_font f={0}; f.size=10;
-#if defined(_WIN32) && !defined(TKGPU_LEGACY_WINDOWS)
+#if defined(_WIN32) && defined(TKGPU_WINDOWS_XP)
+    strcpy(f.family,"Tahoma");
+#elif defined(_WIN32) && !defined(TKGPU_LEGACY_WINDOWS)
     strcpy(f.family,"Segoe UI");
 #else
     strcpy(f.family,"TKGPU Bitmap");
@@ -155,7 +161,9 @@ static struct tg_named_fonts *registry(tg_window *w) {
         for(size_t k=0;k<sizeof stock_names/sizeof stock_names[0];k++) {
             named_font f=defaults(); f.stock=1;
             strcpy(f.name,stock_names[k]); f.bold=k==4;
-#if defined(_WIN32) && !defined(TKGPU_LEGACY_WINDOWS)
+#if defined(_WIN32) && defined(TKGPU_WINDOWS_XP)
+            if(k==2) strcpy(f.family,"Lucida Console");
+#elif defined(_WIN32) && !defined(TKGPU_LEGACY_WINDOWS)
             if(k==2) strcpy(f.family,"Consolas");
 #endif
             w->fonts->items[w->fonts->count++]=f;
@@ -298,7 +306,7 @@ int tg_font_command(Tcl_Interp *i,size_t n,char **a) {
         return tg_set_result(i,"",TG_OK);
     }
     if(!strcmp(a[1],"families")) {
-#if defined(_WIN32) && !defined(TKGPU_LEGACY_WINDOWS)
+#if defined(_WIN32) && (!defined(TKGPU_LEGACY_WINDOWS) || defined(TKGPU_WINDOWS_XP))
         return native_font(i,w,n,a);
 #else
         return n==2?tg_set_result(i,"{TKGPU Bitmap}",TG_OK):font_error(i);
@@ -321,7 +329,7 @@ int tg_font_command(Tcl_Interp *i,size_t n,char **a) {
     }
     n=used;
     if(!strcmp(a[1],"actual")&&(n==3||n==4)) {
-#if defined(_WIN32) && !defined(TKGPU_LEGACY_WINDOWS)
+#if defined(_WIN32) && (!defined(TKGPU_LEGACY_WINDOWS) || defined(TKGPU_WINDOWS_XP))
         if(n==4) {
             char spec[256]; if(!font_spec(&f,spec,sizeof spec)) return font_error(i);
             args[2]=spec; return native_font(i,w,n,args);
@@ -329,7 +337,7 @@ int tg_font_command(Tcl_Interp *i,size_t n,char **a) {
 #endif
         return font_values(i,&f,n==4?args[3]:NULL);
     }
-#if defined(_WIN32) && !defined(TKGPU_LEGACY_WINDOWS)
+#if defined(_WIN32) && (!defined(TKGPU_LEGACY_WINDOWS) || defined(TKGPU_WINDOWS_XP))
     char spec[256]; if(!font_spec(&f,spec,sizeof spec)) return font_error(i);
     args[2]=spec; return native_font(i,w,n,args);
 #else

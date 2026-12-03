@@ -259,22 +259,24 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         tg_window_input(w,TG_POINTER_UP,(short)LOWORD(lp),(short)HIWORD(lp),btn|mods); return 0;
     }
     case WM_MOUSEMOVE: {
-#ifndef TKGPU_LEGACY_WINDOWS
         if(!w->mouse_tracking) {
             TRACKMOUSEEVENT track={sizeof track,TME_LEAVE,hwnd,0};
+#if defined(TKGPU_LEGACY_WINDOWS) && !defined(TKGPU_WINDOWS_XP)
+            typedef BOOL (WINAPI *tme_fn)(LPTRACKMOUSEEVENT);
+            tme_fn tme=(tme_fn)GetProcAddress(GetModuleHandleA("user32.dll"),"TrackMouseEvent");
+            if(tme) w->mouse_tracking=tme(&track)!=0;
+#else
             w->mouse_tracking=TrackMouseEvent(&track)!=0;
-        }
 #endif
+        }
         uint32_t mods=((wp&MK_SHIFT)?TG_MOD_SHIFT:0)|((wp&MK_CONTROL)?TG_MOD_CONTROL:0)|((GetKeyState(VK_MENU)&0x8000)?TG_MOD_ALT:0);
         tg_window_input(w,TG_POINTER_MOVE,(short)LOWORD(lp),(short)HIWORD(lp),mods); return 0;
     }
-#ifndef TKGPU_LEGACY_WINDOWS
     case WM_MOUSELEAVE: {
         w->mouse_tracking=0;
         POINT p={0,0}; GetCursorPos(&p); ScreenToClient(hwnd,&p);
         tg_window_input(w,TG_POINTER_EXIT,p.x,p.y,0); return 0;
     }
-#endif
     case WM_MOUSEWHEEL: {
         POINT sp={(short)LOWORD(lp),(short)HIWORD(lp)};
         HWND target_hwnd=hwnd;
@@ -328,7 +330,7 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         }
 #endif
         return 0;
-#ifndef TKGPU_LEGACY_WINDOWS
+#if !defined(TKGPU_LEGACY_WINDOWS) || defined(TKGPU_WINDOWS_XP)
     case WM_UNICHAR:
         if(wp==0xffffu) return TRUE;
         w->pending_surrogate=0;
@@ -376,9 +378,15 @@ int tg_window_open(tg_window *w) {
         CW_USEDEFAULT,CW_USEDEFAULT,660,520,NULL,NULL,instance,w);
     if(!hwnd) return 0;
     if(wc.hIcon) {
+#if defined(TKGPU_LEGACY_WINDOWS) && !defined(TKGPU_WINDOWS_XP)
+        SendMessageA(hwnd,WM_SETICON,ICON_BIG,(LPARAM)wc.hIcon);
+        HICON small=framework_icon(GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON));
+        SendMessageA(hwnd,WM_SETICON,ICON_SMALL,(LPARAM)(small?small:wc.hIcon));
+#else
         SendMessageW(hwnd,WM_SETICON,ICON_BIG,(LPARAM)wc.hIcon);
         HICON small=framework_icon(GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON));
         SendMessageW(hwnd,WM_SETICON,ICON_SMALL,(LPARAM)(small?small:wc.hIcon));
+#endif
     }
     {
         char icon_path[32768];
@@ -388,14 +396,30 @@ int tg_window_open(tg_window *w) {
     w->withdrawn=1; w->map_pending=1; w->dirty=1; return 1;
 }
 int tg_window_icon_bitmap(tg_window *w,const char *path) {
+    if(!w||!w->native||!path||!*path) return 0;
+#if defined(TKGPU_LEGACY_WINDOWS) && !defined(TKGPU_WINDOWS_XP)
+    WCHAR wide[MAX_PATH]; char ansi[MAX_PATH*2];
+    if(!MultiByteToWideChar(CP_UTF8,0,path,-1,wide,MAX_PATH)||
+       !WideCharToMultiByte(CP_ACP,0,wide,-1,ansi,sizeof ansi,NULL,NULL)) return 0;
+    HICON small=(HICON)LoadImageA(NULL,ansi,IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_LOADFROMFILE);
+    HICON big=(HICON)LoadImageA(NULL,ansi,IMAGE_ICON,GetSystemMetrics(SM_CXICON),GetSystemMetrics(SM_CYICON),LR_LOADFROMFILE);
+    if(!small||!big) { if(small) DestroyIcon(small); if(big) DestroyIcon(big); return 0; }
+    SendMessageA((HWND)w->native,WM_SETICON,ICON_SMALL,(LPARAM)small);
+    SendMessageA((HWND)w->native,WM_SETICON,ICON_BIG,(LPARAM)big);
+#else
     WCHAR wide[32768];
-    if(!w||!w->native||!path||!*path||
-       !MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,wide,32768)) return 0;
+#ifdef TKGPU_WINDOWS_XP
+    const DWORD mb_flags=0;
+#else
+    const DWORD mb_flags=MB_ERR_INVALID_CHARS;
+#endif
+    if(!MultiByteToWideChar(CP_UTF8,mb_flags,path,-1,wide,32768)) return 0;
     HICON small=(HICON)LoadImageW(NULL,wide,IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_LOADFROMFILE);
     HICON big=(HICON)LoadImageW(NULL,wide,IMAGE_ICON,GetSystemMetrics(SM_CXICON),GetSystemMetrics(SM_CYICON),LR_LOADFROMFILE);
     if(!small||!big) { if(small) DestroyIcon(small); if(big) DestroyIcon(big); return 0; }
     SendMessageW((HWND)w->native,WM_SETICON,ICON_SMALL,(LPARAM)small);
     SendMessageW((HWND)w->native,WM_SETICON,ICON_BIG,(LPARAM)big);
+#endif
     if(w->icon_small) DestroyIcon((HICON)w->icon_small);
     if(w->icon_big) DestroyIcon((HICON)w->icon_big);
     w->icon_small=small; w->icon_big=big;
@@ -455,7 +479,12 @@ int tg_window_set_title(tg_window *w,const char *title) {
     return SetWindowTextA(hwnd,ansi)!=0;
 #else
     WCHAR wide[512];
-    if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,title,-1,wide,512)) return 0;
+#ifdef TKGPU_WINDOWS_XP
+    const DWORD mb_flags=0;
+#else
+    const DWORD mb_flags=MB_ERR_INVALID_CHARS;
+#endif
+    if(!MultiByteToWideChar(CP_UTF8,mb_flags,title,-1,wide,512)) return 0;
     return SetWindowTextW(hwnd,wide)!=0;
 #endif
 }

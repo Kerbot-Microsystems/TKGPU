@@ -1182,8 +1182,11 @@ int tg_ui_command(tg_ui *u,size_t n,char **a,char *b,size_t cap) {
         else if(!strcmp(a[1],"x")||!strcmp(a[1],"y")) {
             const tg_widget *parent=tg_ui_get(u,w->parent);
             snprintf(b,cap,"%d",!strcmp(a[1],"x")?w->rect.x-(parent?parent->rect.x:0):w->rect.y-(parent?parent->rect.y:0));
-        } else if(!strcmp(a[1],"reqwidth")) snprintf(b,cap,"%d",w->layout==TG_GRID?w->grid_natural.w:u->native_toplevels&&w->layout==TG_PLACE?w->place_natural.w:w->request.w);
-        else if(!strcmp(a[1],"reqheight")) snprintf(b,cap,"%d",w->layout==TG_GRID?w->grid_natural.h:u->native_toplevels&&w->layout==TG_PLACE?w->place_natural.h:w->request.h);
+        } else if(!strcmp(a[1],"reqwidth")||!strcmp(a[1],"reqheight")) {
+            if(w->kind==TG_FRAME||w->kind==TG_LABELFRAME||w->kind==TG_TOPLEVEL) tg_ui_refresh_requests(u);
+            if(!strcmp(a[1],"reqwidth")) snprintf(b,cap,"%d",w->layout==TG_GRID?w->grid_natural.w:u->native_toplevels&&w->layout==TG_PLACE?w->place_natural.w:w->request.w);
+            else snprintf(b,cap,"%d",w->layout==TG_GRID?w->grid_natural.h:u->native_toplevels&&w->layout==TG_PLACE?w->place_natural.h:w->request.h);
+        }
         else if(!strcmp(a[1],"manager")) return out(b,cap,manager_name(u,w),TG_OK);
         else if(!strcmp(a[1],"ismapped")) return out(b,cap,mapped(u,w)?"1":"0",TG_OK);
         else if(!strcmp(a[1],"viewable")) return out(b,cap,viewable(u,w)?"1":"0",TG_OK);

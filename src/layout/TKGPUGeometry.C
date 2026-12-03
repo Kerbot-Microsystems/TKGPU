@@ -341,6 +341,9 @@ static void native_requests(tg_ui *u) {
         }
     }
 }
+void tg_ui_refresh_requests(tg_ui *u) {
+    if(u&&u->native_toplevels) native_requests(u);
+}
 int tg_ui_arrange(tg_ui *u,int w,int h) {
     if(!u||w<0||h<0||w>TG_DIM_LIMIT||h>TG_DIM_LIMIT) return TG_ERROR;
     if(u->native_toplevels) native_requests(u);

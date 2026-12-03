@@ -88,7 +88,7 @@ static void tick(void *ctx);
 static int schedule(tg_window *w) {
     struct tg_animation_state *s=w->animations;
     if(s->timer) return 1;
-#ifdef TKGPU_LEGACY_WINDOWS
+#if defined(TKGPU_LEGACY_WINDOWS) && !defined(TKGPU_WINDOWS_XP)
     int interval=33;
 #else
     int interval=16;

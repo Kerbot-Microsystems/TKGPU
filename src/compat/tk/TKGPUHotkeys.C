@@ -54,7 +54,7 @@ static int hotkey_clipboard_put(void *native_hwnd, const char *text) {
         CloseClipboard();
         return ok;
     }
-#ifdef TKGPU_LEGACY_WINDOWS
+#if defined(TKGPU_LEGACY_WINDOWS) && !defined(TKGPU_WINDOWS_XP)
     int wcount = MultiByteToWideChar(CP_UTF8, 0, text, -1, NULL, 0);
     if (wcount < 1) return 0;
     WCHAR *wide = malloc((size_t)wcount * sizeof(WCHAR));
@@ -95,7 +95,7 @@ static char *hotkey_clipboard_get_alloc(void *native_hwnd, size_t *out_len) {
     if (out_len) *out_len = 0;
     HWND hwnd = (HWND)native_hwnd;
     if (!open_native_clipboard(hwnd)) return NULL;
-#ifndef TKGPU_LEGACY_WINDOWS
+#if !defined(TKGPU_LEGACY_WINDOWS) || defined(TKGPU_WINDOWS_XP)
     HGLOBAL memory = GetClipboardData(CF_UNICODETEXT);
     if (memory) {
         const WCHAR *wide = GlobalLock(memory);

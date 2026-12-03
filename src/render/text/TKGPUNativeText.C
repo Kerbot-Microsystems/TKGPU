@@ -5,6 +5,12 @@
 #include <string.h>
 #include <limits.h>
 #include "../../core/TKGPUList.H"
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 #define TEXT_PIXELS (4u*1024u*1024u)
 #define TEXT_BYTES 4096u
 #if defined(TKGPU_TEXT_PANGO) || defined(TKGPU_TEXT_UNISCRIBE)
@@ -352,6 +358,11 @@ static int caret_x(SCRIPT_STRING_ANALYSIS analysis,const WCHAR *wide,
     }
     return SUCCEEDED(ScriptStringCPtoX(analysis,cp,FALSE,x));
 }
+#ifdef TKGPU_WINDOWS_XP
+#define TG_UTF8_MB_FLAGS 0
+#else
+#define TG_UTF8_MB_FLAGS MB_ERR_INVALID_CHARS
+#endif
 static int native(const char *text,int scale,int *width,int *height,
                   tg_canvas *c,tg_rect clip,int x,int y,uint32_t rgb,
                   size_t *byte,int *pixel,int hit,size_t selection_end,const char *font_spec,tg_visual_cursor *cursor) {
@@ -361,13 +372,17 @@ static int native(const char *text,int scale,int *width,int *height,
 #endif
     if(!byte&&!pixel&&text_cache_lookup(text,font_spec,scale,width,height,c,clip,x,y,rgb)) return TG_OK;
     WCHAR wide[TEXT_BYTES];
-    int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,-1,wide,TEXT_BYTES);
+    int count=MultiByteToWideChar(CP_UTF8,TG_UTF8_MB_FLAGS,text,-1,wide,TEXT_BYTES);
     if(count<=1) return TG_ERROR;
     count--;
     HDC dc=CreateCompatibleDC(NULL);
     if(!dc) return TG_ERROR;
     int pixels=12*scale,weight=FW_NORMAL,italic=0;
+#ifdef TKGPU_WINDOWS_XP
+    WCHAR family[128]=L"Tahoma";
+#else
     WCHAR family[128]=L"Segoe UI";
+#endif
     if(font_spec&&*font_spec) {
         const char *cursor=font_spec; char name[128],value[32];
         if(tg_list_next(&cursor,name,sizeof name)==1&&tg_list_next(&cursor,value,sizeof value)==1) {
@@ -376,7 +391,7 @@ static int native(const char *text,int scale,int *width,int *height,
                 if(points<0.0) pixels=(int)(-points+0.5);
                 else pixels=(int)(points*GetDeviceCaps(dc,LOGPIXELSY)/72.0+0.5);
                 if(pixels<1) pixels=1;
-                if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,name,-1,family,128)) { DeleteDC(dc); return TG_ERROR; }
+                if(!MultiByteToWideChar(CP_UTF8,TG_UTF8_MB_FLAGS,name,-1,family,128)) { DeleteDC(dc); return TG_ERROR; }
                 while(tg_list_next(&cursor,value,sizeof value)==1) { if(!strcmp(value,"bold")) weight=FW_BOLD; if(!strcmp(value,"italic")) italic=1; }
             }
         }
@@ -405,8 +420,8 @@ static int native(const char *text,int scale,int *width,int *height,
     int raw_w=size->cx,raw_h=size->cy;
     int w=(raw_w+samples-1)/samples,h=(raw_h+samples-1)/samples;
     if(c&&byte&&!pixel) {
-        int first=*byte?MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,(int)*byte,NULL,0):0;
-        int last=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,(int)selection_end,NULL,0);
+        int first=*byte?MultiByteToWideChar(CP_UTF8,TG_UTF8_MB_FLAGS,text,(int)*byte,NULL,0):0;
+        int last=MultiByteToWideChar(CP_UTF8,TG_UTF8_MB_FLAGS,text,(int)selection_end,NULL,0);
         if((*byte&&first<=0)||last<=first||last>count) goto done;
         /* A logical selection can consist of several disjoint visual runs. */
         for(int k=first;k<last;k++) {
@@ -422,7 +437,7 @@ static int native(const char *text,int scale,int *width,int *height,
         const SCRIPT_LOGATTR *attrs=ScriptString_pLogAttr(analysis);
         int cp=0,side=0,pos=0;
         if(hit!=1) {
-            cp=*byte?MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,(int)*byte,NULL,0):0;
+            cp=*byte?MultiByteToWideChar(CP_UTF8,TG_UTF8_MB_FLAGS,text,(int)*byte,NULL,0):0;
             if((*byte&&cp<=0)||cp>count) goto done;
             while(cp>0&&!caret_stop(wide,attrs,count,cp)) cp--;
             side=cp==count;
@@ -495,16 +510,28 @@ done:
 const char *tg_text_native_backend(void) { return "uniscribe"; }
 #else
 #include "TKGPULegacyUnicode.H"
+static const char *legacy_font_pack_env(char *buf,size_t cap) {
+#ifdef _WIN32
+    DWORD n=GetEnvironmentVariableA("TKGPU_LEGACY_FONT_PACK",buf,(DWORD)cap);
+    if(n>0&&n<cap) return buf;
+    return NULL;
+#else
+    (void)buf; (void)cap;
+    return getenv("TKGPU_LEGACY_FONT_PACK");
+#endif
+}
 static int native(const char *text,int scale,int *width,int *height,
                   tg_canvas *c,tg_rect clip,int x,int y,uint32_t rgb,
                   size_t *byte,int *pixel,int hit,size_t selection_end,const char *font_spec,tg_visual_cursor *cursor) {
     (void)font_spec; if(cursor&&hit) cursor->valid=0;
     if(hit==2||hit==3) return TG_ERROR; /* Legacy logical navigation remains available. */
-    return tg_legacy_unicode(getenv("TKGPU_LEGACY_FONT_PACK"),text,scale,width,height,
+    char pack[4096];
+    return tg_legacy_unicode(legacy_font_pack_env(pack,sizeof pack),text,scale,width,height,
                              c,clip,x,y,rgb,byte,pixel,hit,selection_end);
 }
 const char *tg_text_native_backend(void) {
-    const char *path=getenv("TKGPU_LEGACY_FONT_PACK");
+    char pack[4096];
+    const char *path=legacy_font_pack_env(pack,sizeof pack);
     return path&&*path?"bitmap-unicode":"bitmap";
 }
 #endif
@@ -518,8 +545,14 @@ int tg_text_native_draw(tg_canvas *c,tg_rect clip,int x,int y,const char *text,i
     return native(text,scale,&w,&h,c,clip,x,y,rgb,NULL,NULL,0,0,NULL,NULL);
 }
 int tg_text_native_enabled(void) {
+#ifdef _WIN32
+    char value[8];
+    DWORD n=GetEnvironmentVariableA("TKGPU_NATIVE_TEXT",value,sizeof value);
+    return n==1&&value[0]=='1';
+#else
     const char *s=getenv("TKGPU_NATIVE_TEXT");
     return s&&strcmp(s,"1")==0;
+#endif
 }
 
 /* Byte offsets are UTF-8 boundaries, never visual character indices. */

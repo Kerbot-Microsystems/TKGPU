@@ -45,9 +45,13 @@ static int default_button(unsigned type,const char *s,unsigned *flag) {
     }
     return 0;
 }
-#ifndef TKGPU_LEGACY_WINDOWS
+#if !defined(TKGPU_LEGACY_WINDOWS) || defined(TKGPU_WINDOWS_XP)
 static int wide(const char *s,WCHAR *out,int cap) {
+#ifdef TKGPU_LEGACY_WINDOWS
+    return MultiByteToWideChar(CP_UTF8,0,s,-1,out,cap)>0;
+#else
     return MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,-1,out,cap)>0;
+#endif
 }
 static int filter_append(WCHAR *out,size_t cap,size_t *used,const char *s) {
     if(*used>=cap-1||!wide(s,out+*used,(int)(cap-*used-1))) return 0;
@@ -207,7 +211,7 @@ int tg_dialog_command(Tcl_Interp *i,size_t n,char **a) {
     HWND owner=(HWND)w->native;
     if(!owner) return err(i,"dialog owner unavailable");
     if(!message) {
-#ifndef TKGPU_LEGACY_WINDOWS
+#if !defined(TKGPU_LEGACY_WINDOWS) || defined(TKGPU_WINDOWS_XP)
         if(open||save) return file_dialog(i,owner,save,n,a);
         if(!strcmp(a[0],"tk_chooseDirectory")) return dir_dialog(i,owner,n,a);
         if(!strcmp(a[0],"tk_chooseColor")) return color_dialog(i,owner,n,a);
@@ -231,8 +235,15 @@ int tg_dialog_command(Tcl_Interp *i,size_t n,char **a) {
     int len=snprintf(text,sizeof text,"%s%s%s",body,*detail?"\n\n":"",detail);
     if(len<0||(size_t)len>=sizeof text) return err(i,"message too long");
     int answer;
-#ifdef TKGPU_LEGACY_WINDOWS
-    answer=MessageBoxA(owner,text,title,type|icon|flags);
+#if defined(TKGPU_LEGACY_WINDOWS) && !defined(TKGPU_WINDOWS_XP)
+    WCHAR wt[512],wb[MAX_WORD];
+    char at[1024],ab[MAX_WORD];
+    const char *a_title=title,*a_body=text;
+    if(MultiByteToWideChar(CP_UTF8,0,title,-1,wt,512)>0&&
+       WideCharToMultiByte(CP_ACP,0,wt,-1,at,sizeof at,NULL,NULL)>0) a_title=at;
+    if(MultiByteToWideChar(CP_UTF8,0,text,-1,wb,MAX_WORD)>0&&
+       WideCharToMultiByte(CP_ACP,0,wb,-1,ab,sizeof ab,NULL,NULL)>0) a_body=ab;
+    answer=MessageBoxA(owner,a_body,a_title,type|icon|flags);
 #else
     WCHAR wt[512],wb[MAX_WORD];
     if(!wide(title,wt,512)||!wide(text,wb,MAX_WORD)) return err(i,"invalid dialog text");

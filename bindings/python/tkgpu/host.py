@@ -12,6 +12,7 @@ from .dispatch import Mailbox
 # Keep native callback trampolines alive even if a host is abandoned on a
 # non-owner GC thread. Explicit close releases these pins on the owner.
 _callback_pins = {}
+_thread_hosts = {}
 
 
 class TKGPUError(RuntimeError):
@@ -89,6 +90,8 @@ class Host:
 
         self._dispatch, self._dispose = dispatch, dispose
         _callback_pins[self._handle] = (self._dll, dispatch, dispose)
+        key = (self._owner, id(self._dll))
+        _thread_hosts[key] = _thread_hosts.get(key, 0) + 1
         try:
             self._check(self._dll.TKGPU_HostInit(self._handle, int(gui)))
             if (os.environ.get("TKGPU_PYTHON_ACCELERATOR") != "0" and
@@ -354,6 +357,15 @@ class Host:
         self._commands.clear()
         self._mailbox.close()
         _callback_pins.pop(handle, None)
+        key = (self._owner, id(self._dll))
+        remaining = _thread_hosts.get(key, 1) - 1
+        if remaining > 0:
+            _thread_hosts[key] = remaining
+        else:
+            _thread_hosts.pop(key, None)
+            finalize = getattr(self._dll, "_tkgpu_finalize_legacy_thread", None)
+            if finalize is not None and self._dll.TKGPU_HostWindows() == 0:
+                finalize()
 
     def __enter__(self):
         return self

@@ -97,7 +97,9 @@ Welcome to the official technical documentation for **TKGPU** — an independent
 | **Debian / RHEL / Fedora Linux** | `x86_64`, `AArch64` | X11 (MIT-SHM / `XPutImage`) | Pango/Cairo / Bitmap Fallback | **Source-Implemented / Unverified** |
 | **FreeBSD / OpenBSD** | `x86_64` | X11 (`XPutImage` / MIT-SHM) | Pango/Cairo / Bitmap Fallback | **Source-Implemented / Unverified** |
 | **macOS (12+)** | `arm64`, `x86_64` | Experimental Cocoa (`TKGPUCocoaHost.m`) | Built-in Bitmap Fallback | **Experimental / Unverified** |
-| **Windows 95 / 98 / XP / Vista / 7 / 8.1** | `x86`, `x86_64` | Win32 GDI (legacy options for 95/98/XP) | Uniscribe / `.tgf` Font Pack | **Contract Target (Unverified)** |
+| **Windows XP (SP3)** | `x86` | Legacy Win32 GDI (`-DTKGPU_LEGACY_WINDOWS_TARGET=xp`) | Uniscribe (`Tahoma` / `Lucida Console`) / Bitmap Fallback | **Local VM Verified** (PE32 OS 5.1 / MSVCRT, `72/72` CTest, live Kerbot Drone GUI in XP SP3 VM) |
+| **ReactOS 0.4.16** | `x86` | Legacy Win32 GDI (`-DTKGPU_LEGACY_WINDOWS_TARGET=xp`) | Uniscribe (`Tahoma` / `Lucida Console`) / Bitmap Fallback | **Local VM Verified** (XP PE32 / MSVCRT, live interactive Kerbot Drone GUI in ReactOS 0.4.16 VM) |
+| **Windows 95 / 98 / Vista / 7 / 8.1** | `x86`, `x86_64` | Win32 GDI (legacy options for 95/98) | Uniscribe / `.tgf` Font Pack | **Contract Target (Unverified)** |
 
 ---
 

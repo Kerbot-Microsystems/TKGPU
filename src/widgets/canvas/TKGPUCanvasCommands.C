@@ -460,6 +460,7 @@ int tg_canvas_item_command(tg_ui *u,tg_id owner,size_t n,char **a,char *b,size_t
     }
     if(!strcmp(a[1],"bbox")) {
         if(n<3) goto bad;
+        tg_ui_refresh_requests(u);
         tg_rect bounds={0,0,0,0}; int found=0;
         if(u->drawing) for(size_t k=0;k<u->drawing->count;k++) {
             const tg_canvas_item *p=&u->drawing->item[k]; int match=0;

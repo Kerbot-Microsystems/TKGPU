@@ -108,7 +108,7 @@ int Tcl_LoadFile(Tcl_Interp *i,Tcl_Obj *path,const char *const symbols[],
     int units=0;
     Tcl_UniChar *wide=Tcl_GetUnicodeFromObj(path,&units);
     if(wide) {
-#ifdef TKGPU_LEGACY_WINDOWS
+#if defined(TKGPU_LEGACY_WINDOWS) && !defined(TKGPU_WINDOWS_XP)
         BOOL replaced=FALSE;
         int needed=WideCharToMultiByte(CP_ACP,WC_NO_BEST_FIT_CHARS,(LPCWSTR)wide,units+1,NULL,0,NULL,&replaced);
         char *native=needed>0?malloc((size_t)needed):NULL;

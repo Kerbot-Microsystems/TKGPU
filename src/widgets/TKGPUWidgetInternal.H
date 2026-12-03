@@ -14,6 +14,7 @@ void tg_path_index_added(tg_ui *u);
 void tg_path_index_rebuild(tg_ui *u);
 size_t tg_sibling_order(const tg_ui *,tg_id,size_t [TG_WIDGET_LIMIT]);
 void tg_pack_reorder(tg_ui *,tg_id,tg_id,int);
+void tg_ui_refresh_requests(tg_ui *);
 int tg_base_dialog_command(tg_ui *,size_t,char **,char *,size_t);
 int tg_base_dialog_event(tg_ui *,tg_event,int *);
 int tg_base_dialog_resize_hit(const tg_ui *,int,int);

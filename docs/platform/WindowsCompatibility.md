@@ -5,7 +5,8 @@ Requested Windows targets are release acceptance criteria, not claims of existin
 | OS | Architecture target | Current evidence |
 |---|---|---|
 | Windows 98 / 98 SE | x86 | Not built or run; legacy thread/TLS adapter in source; requires Win9x-safe toolchain and CRT |
-| Windows XP / XP SP3 | x86 | Not built or run; Legacy adapter implemented in source; compiler/CRT and runtime unverified |
+| Windows XP / XP SP3 | x86 | Local VM Verified (2026-12-03): built with `llvm-mingw` `i686-w64-mingw32-gcc` (`-DTKGPU_LEGACY_WINDOWS=ON -DTKGPU_LEGACY_WINDOWS_TARGET=xp -DTKGPU_NATIVE_TEXT=ON`), passed PE32 OS 5.1 / Subsystem 5.1 / MSVCRT import audit (7 base XP DLLs: `USER32`, `GDI32`, `COMDLG32`, `SHELL32`, `ole32`, `KERNEL32`, `msvcrt`), passed `72/72` CTest + Python 3.8 x86 host/Tkinter adapter tests, and ran live Kerbot Drone GUI (zero stock Tcl/Tk, Uniscribe text, native fonts/dialogs/clipboard/hover) in Windows XP Pro SP3 (`5.1.2600`) VirtualBox VM |
+| ReactOS 0.4.16 (NT 5.2 SP3 ABI) | x86 | Local VM Verified (2026-12-03): ran the same audited XP PE32 / MSVCRT `tkgp.dll` build and full interactive Kerbot Drone GUI (main window, Canvas grid/rulers, Combobox, Listbox, Text, Scrollbar, modal Add Component dialog, Ukrainian Uniscribe text, zero stock Tcl/Tk) in ReactOS `0.4.16-x86` (`Build 20260829`, NT `5.2.3790 SP3`) VirtualBox VM |
 | Windows Vista | x86, x64 | Native API generation targeted; no native test recorded |
 | Windows 7 | x86, x64 | Not built or run |
 | Windows 8 | x86, x64 | Not built or run |

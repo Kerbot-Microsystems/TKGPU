@@ -42,8 +42,14 @@ const char *tg_ui_font_spec(const tg_ui *u,const char *font) {
 tg_ui *tg_ui_create(void) {
     tg_ui *u=calloc(1,sizeof(*u)); if(!u) return NULL;
     u->count=1; u->next=2;
+#ifdef _WIN32
+    char linear_buf[8];
+    DWORD linear_n=GetEnvironmentVariableA("TKGPU_LINEAR_WIDGET_LOOKUP",linear_buf,sizeof linear_buf);
+    u->path_index_disabled=linear_n==1&&linear_buf[0]=='1';
+#else
     const char *linear=getenv("TKGPU_LINEAR_WIDGET_LOOKUP");
     u->path_index_disabled=linear&&!strcmp(linear,"1");
+#endif
     u->items[0]=(tg_widget){.id=1,.kind=TG_TOPLEVEL,.bg=0x182536,.opacity=255,.background_alpha=255,.group_opacity=255,.color_alpha=255};
     strcpy(u->items[0].path,"."); return u;
 }

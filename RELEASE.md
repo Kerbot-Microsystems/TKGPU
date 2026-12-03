@@ -41,8 +41,8 @@ Verification evidence is strictly separated into three independent categories so
 - **Automated Gates:** Clean C99 CMake Release build, full `ctest` suite (unit, ABI, widget, Canvas, Unicode, and platform tests), `tkgpu_host_bundle` build, and `TKGPUQualifyHost.py --require-pillow` uploading `qualification-report.json` on both Windows and Linux. See [CI Tests](docs/ci_tests.md).
 
 ### 3. Platform Compatibility
-- **Verified Targets:** Windows 10/11 `x86_64` (CI + local workstation) and Ubuntu Linux `x86_64` (CI under `Xvfb`).
-- **Unverified / Experimental / Contract Targets:** Windows `x86`/`ARM64`, legacy Windows 95/98/XP/Vista/7/8/8.1, non-Ubuntu Linux distros / `AArch64`, BSD, and macOS Cocoa have **not** yet completed runtime qualification. See [Platform Compatibility](docs/platform_compatibility.md) and [Windows Compatibility Contract](docs/platform/WindowsCompatibility.md).
+- **Verified Targets:** Windows 10/11 `x86_64` (CI + local workstation), Ubuntu Linux `x86_64` (CI under `Xvfb`), Windows XP SP3 `x86` (Local VM Verified: PE32 OS 5.1 / MSVCRT audit, `72/72` CTest, live Kerbot Drone GUI in VirtualBox VM), and ReactOS `0.4.16-x86` (Local VM Verified: XP PE32 / MSVCRT build running live interactive Kerbot Drone GUI in VirtualBox VM).
+- **Unverified / Experimental / Contract Targets:** Windows `x86` (10/11) / `ARM64`, legacy Windows 95/98/Vista/7/8/8.1, non-Ubuntu Linux distros / `AArch64`, BSD, and macOS Cocoa have **not** yet completed runtime qualification. See [Platform Compatibility](docs/platform_compatibility.md) and [Windows Compatibility Contract](docs/platform/WindowsCompatibility.md).
 
 ## Required Windows target matrix
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(TKGPU_Runtime VERSION 0.39.0 LANGUAGES C)
+project(TKGPU_Runtime VERSION 0.39.1 LANGUAGES C)
 if(WIN32)
   enable_language(RC)
 endif()

@@ -313,6 +313,13 @@ static BOOL queue_replacement(tg_window *host,const tg_widget *w,NSString *old,N
 - (BOOL)windowShouldClose:(NSWindow *)sender { (void)sender; if(host) tg_window_request_close(host); return NO; }
 - (void)windowDidBecomeKey:(NSNotification *)n { (void)n; if(host&&host->alive) tg_window_input(host,TG_FOCUS_IN,0,0,0); }
 - (void)windowDidResignKey:(NSNotification *)n { (void)n; if(host&&host->alive) tg_window_input(host,TG_FOCUS_OUT,0,0,0); }
+- (void)windowDidChangeBackingProperties:(NSNotification *)n {
+    if(!host||!host->alive||host->dpi_override) return;
+    NSWindow *win=(NSWindow *)n.object;
+    CGFloat sf=win?win.backingScaleFactor:1.0;
+    if(sf<0.5) sf=1.0;
+    (void)tg_window_apply_dpi(host,(unsigned)(sf*96.0+0.5));
+}
 @end
 
 int tg_window_open(tg_window *w) {
@@ -340,6 +347,8 @@ int tg_window_open(tg_window *w) {
         [n->window setContentView:n->view]; [n->window setAcceptsMouseMovedEvents:YES];
         [n->window makeFirstResponder:n->view]; [n->window center];
         n->width=w->requested_width; n->height=w->requested_height; w->native=n;
+        CGFloat sf=n->window.backingScaleFactor;
+        w->dpi=sf>=0.5?(unsigned)(sf*96.0+0.5):96u;
         [n->window setTitle:[NSString stringWithUTF8String:w->title]];
         [n->window makeKeyAndOrderFront:nil];
         return 1;

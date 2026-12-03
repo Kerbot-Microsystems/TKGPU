@@ -1,5 +1,8 @@
 #include "TKGPUWindow.H"
 #include "TKGPUHotkeys.H"
+#include "TKGPUScene3DCommand.H"
+#include "TKGPUEnterpriseCommand.H"
+#include "../../platform/desktop/TKGPUDesktop.H"
 #include "../events/script/TKGPUIdle.H"
 #include "../../core/TKGPUCoreInternal.H"
 #include "../../platform/threads/TKGPUThreadNative.H"
@@ -33,11 +36,14 @@ static void free_single(void *p) {
     while(*link&&*link!=w) link=&(*link)->next;
     if(*link) *link=w->next;
     tg_native_guard_unlock();
+    tg_desktop_window_cleanup(w);
     tg_window_free_native(w);
     tg_canvas_destroy(w->canvas); free(w->fonts); free(w);
 }
 static void free_host(void *p) {
     tg_window *main=p;
+    tg_scene3d_cleanup_interp(main->interp);
+    tg_enterprise_cleanup_interp(main->interp);
     for(;;) {
         tg_window *found=NULL;
         tg_native_guard_lock();

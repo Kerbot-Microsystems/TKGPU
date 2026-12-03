@@ -1,5 +1,8 @@
 #include "TKGPUWindow.H"
 #include "TKGPUHotkeys.H"
+#include "TKGPUScene3DCommand.H"
+#include "TKGPUDesktopCommand.H"
+#include "TKGPUEnterpriseCommand.H"
 #include "TKGPUText.H"
 #include "../../core/TKGPUCoreInternal.H"
 #include "../../platform/display/TKGPUDisplayScale.H"
@@ -81,6 +84,12 @@ int tg_window_command(Tcl_Interp *i,size_t n,char **a) {
     }
     int animation=tg_animation_command(i,n,a);
     if(animation>=0) return animation;
+    int scene3d=tg_scene3d_command(i,n,a);
+    if(scene3d>=0) return scene3d;
+    int desktop_cmd=tg_desktop_command(i,n,a);
+    if(desktop_cmd>=0) return desktop_cmd;
+    int enterprise_cmd=tg_enterprise_command(i,n,a);
+    if(enterprise_cmd>=0) return enterprise_cmd;
     if(!strcmp(a[0],"tkgpu::text_backend")) {
         if(n!=1) return error(i);
         return tg_set_result(i,tg_text_native_enabled()?tg_text_native_backend():"bitmap",TG_OK);

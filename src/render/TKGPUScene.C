@@ -18,6 +18,7 @@
 #include "TKGPUUtf8.H"
 #include "parallel/TKGPUParallelPaint.H"
 #include "TKGPUFrameBufferInternal.H"
+#include "effects/TKGPUEffects.H"
 /* IDs remain sorted by insertion order; deletion preserves relative order. */
 typedef struct { const tg_ui *u; size_t count; unsigned order[TG_WIDGET_LIMIT],end[TG_WIDGET_LIMIT]; } plan;
 static unsigned parent_index(const tg_ui *u,tg_id id) {
@@ -167,8 +168,22 @@ static int paint_range(const plan *p,tg_canvas *c,size_t first,size_t last,size_
             tg_rect inner={w->rect.x+layers,w->rect.y+layers,w->rect.w-2*layers,w->rect.h-2*layers};
             if(inner.w>0&&inner.h>0) tg_canvas_fill_alpha(c,inner,0x000000,52);
         } else if(!custom_layout) {
-        tg_canvas_fill_alpha(c,w->rect,bg,(alpha*w->background_alpha+127u)/255u);
+        unsigned fill_alpha=(alpha*w->background_alpha+127u)/255u;
+        if(w->shadow_blur>0&&!c->sink) {
+            tg_effect_drop_shadow(c,c->clip_active?c->clip:band,w->rect,w->corner_radius,w->shadow_blur,w->shadow_blur/3+1,0x000000,96);
+        }
+        if(w->has_gradient&&!c->sink) {
+            tg_effect_linear_gradient(c,w->rect,w->rect,w->corner_radius,bg,w->gradient_end,w->gradient_vertical,fill_alpha);
+        } else if(w->corner_radius>0&&!c->sink) {
+            tg_effect_fill_rounded_rect(c,w->rect,w->rect,w->corner_radius,bg,fill_alpha);
+        } else {
+            tg_canvas_fill_alpha(c,w->rect,bg,fill_alpha);
+        }
         if(w->border_width&&w->relief) {
+            if(w->corner_radius>0&&!c->sink) {
+                uint32_t border_col=w->relief==5?fg:0x64748b;
+                tg_effect_stroke_rounded_rect(c,w->rect,w->rect,w->corner_radius,w->border_width,border_col,255);
+            } else {
             int limit=w->rect.w<w->rect.h?w->rect.w/2:w->rect.h/2;
             if(limit>w->border_width) limit=w->border_width;
             for(int b=0;b<limit;b++) {
@@ -193,6 +208,7 @@ static int paint_range(const plan *p,tg_canvas *c,size_t first,size_t last,size_
                 tg_raster_fill(c,w->rect,(tg_rect){r.x,r.y,1,r.h},light);
                 tg_raster_fill(c,w->rect,(tg_rect){r.x,r.y+r.h-1,r.w,1},dark);
                 tg_raster_fill(c,w->rect,(tg_rect){r.x+r.w-1,r.y,1,r.h},dark);
+            }
             }
         }
         if(w->highlight_width>0) {
@@ -292,6 +308,7 @@ int tg_ui_record_composite(const tg_ui *u,int width,int height,tg_draw_rect_sink
        GPU passes. Reject before recording instead of misrendering them. */
     for(size_t k=0;k<u->count;k++) {
         const tg_widget *w=&u->items[k];
+        if(w->corner_radius>0||w->shadow_blur>0||w->has_gradient) return TG_ERROR;
         if(!layer_sink&&((w->opacity>0&&w->opacity<255)||(w->group_opacity>0&&w->group_opacity<255))) return TG_ERROR;
     }
     if(u->drawing) for(size_t k=0;k<u->drawing->count;k++) {

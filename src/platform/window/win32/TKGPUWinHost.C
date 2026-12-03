@@ -8,6 +8,8 @@
 #include "TKGPUWinCursor.H"
 #include "TKGPUWinDpi.H"
 #include "../../display/TKGPUDisplayScale.H"
+#include "../../desktop/TKGPUDesktop.H"
+#include "../../enterprise/TKGPUA11y.H"
 #ifdef TKGPU_D3D11_PRESENT
 #include "TKGPUD3D11Present.H"
 #endif
@@ -85,6 +87,11 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         tg_win_enable_nc_dpi_scaling(hwnd);
     }
     if(!w) return TG_DEFPROC(hwnd,msg,wp,lp);
+    {
+        LRESULT ext_res=0;
+        if(tg_desktop_win_message(w,hwnd,msg,wp,lp,&ext_res)) return ext_res;
+        if(msg==WM_GETOBJECT&&tg_a11y_win_getobject(w,hwnd,wp,lp,&ext_res)) return ext_res;
+    }
     RECT view; if(GetClientRect(hwnd,&view)&&view.right>0&&view.bottom>0) tg_window_select(w,view.right,view.bottom);
     switch(msg) {
     case WM_NCCALCSIZE:

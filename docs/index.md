@@ -78,10 +78,11 @@ Welcome to the official technical documentation for **TKGPU** — an independent
 4. **Multi-Threaded Parallel Painting:**
    The rasterizer divides dirty scene regions into independent horizontal tiles and dispatches them across worker threads (`TG_MAX_PAINT_THREADS`), enabling high frame rates even under complex Canvas loads.
 
-5. **Cross-Platform Native Presentation:**
-   - **Windows:** Hardware-accelerated Direct3D 11 presentation with automatic GDI/DIB fallback for legacy or virtualized environments.
-   - **Linux / POSIX:** High-speed MIT-SHM shared memory XImage presentation with XPutImage fallback, full window embedding (`winfo id`), and subpixel text rendering.
-   - **macOS:** Experimental Cocoa native window adapter.
+5. **Cross-Platform Native Presentation & Modular Subsystems:**
+   - **Windows:** Per-Monitor DPI v2 (`WM_DPICHANGED`), Direct3D 11 + GDI fallback, Win11 Mica/Acrylic/Dark Mode (`dwmapi`), COM `IFileDialog`, Drag-and-Drop (`WM_DROPFILES`), System Tray & Notifications, Rich Clipboard (`CF_DIB`/HTML/Files), Windows UI Automation (`WM_GETOBJECT`), and dynamic WebView2 child host.
+   - **Linux / POSIX:** Native Wayland (`xdg-shell`, double-buffered `wl_shm`, `wp_fractional_scale_v1` + `wp_viewporter`, `zxdg_decoration_manager_v1`, `xkbcommon`) with automatic X11 + MIT-SHM + `XRandR` DPI fallback, Pango/Cairo native text, and desktop notifications.
+   - **macOS:** Cocoa window adapter with Retina `backingScaleFactor` DPI tracking and native Apple CoreText (`TKGPUCoreText.C`) text shaping.
+   - **3D, Effects & FPV Video:** Modular Z-buffered 3D viewport (`tkgpu::scene3d` — OBJ meshes, Blinn-Phong/Lambert/Textured/Wireframe/Depth shaders, LiDAR point clouds), SDF anti-aliased `-radius`/`-shadow`/`-gradient`/blur effects, and direct BGRA/NV12 FPV video frame ingestion (`TKGPU_HostPhotoBlitBGRA` / `TKGPU_HostPhotoBlitNV12`).
 
 ---
 
@@ -91,12 +92,12 @@ Welcome to the official technical documentation for **TKGPU** — an independent
 
 | Platform | Architecture | Windowing & Graphics Backend | Text Shaping Engine | Current Evidence Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Windows 10 / 11** | `x86_64` | Win32 + Direct3D 11 / GDI Fallback | Uniscribe Native / Bitmap Fallback | **CI + Local Verified** (`windows-latest` MSVC & Ryzen 7 5700X Win10 MinGW) |
+| **Windows 10 / 11** | `x86_64` | Win32 Per-Monitor DPI v2 + Direct3D 11 / GDI Fallback | Uniscribe Native / Bitmap Fallback | **CI + Local Verified** (`windows-latest` MSVC & local MinGW, `84/84` CTest) |
 | **Windows 10 / 11** | `x86`, `ARM64` | Win32 + GDI / D3D11 | Uniscribe Native / Bitmap Fallback | **Source-Implemented / Unverified** |
-| **Ubuntu Linux** | `x86_64` | X11 (MIT-SHM / `XPutImage`) | Pango/Cairo / Bitmap Fallback | **CI Verified (Xvfb)** (`ubuntu-latest` GCC) |
-| **Debian / RHEL / Fedora Linux** | `x86_64`, `AArch64` | X11 (MIT-SHM / `XPutImage`) | Pango/Cairo / Bitmap Fallback | **Source-Implemented / Unverified** |
-| **FreeBSD / OpenBSD** | `x86_64` | X11 (`XPutImage` / MIT-SHM) | Pango/Cairo / Bitmap Fallback | **Source-Implemented / Unverified** |
-| **macOS (12+)** | `arm64`, `x86_64` | Experimental Cocoa (`TKGPUCocoaHost.m`) | Built-in Bitmap Fallback | **Experimental / Unverified** |
+| **Ubuntu Linux** | `x86_64` | Native Wayland (`xdg-shell` / `wl_shm` / HiDPI) + X11 (MIT-SHM / `XRandR`) | Pango/Cairo / Bitmap Fallback | **CI Verified (Xvfb + Headless Weston 2x HiDPI)** (`ubuntu-latest` GCC) |
+| **Debian / RHEL / Fedora Linux** | `x86_64`, `AArch64` | Native Wayland + X11 (MIT-SHM / `XRandR`) | Pango/Cairo / Bitmap Fallback | **Source-Implemented / Unverified** |
+| **FreeBSD / OpenBSD** | `x86_64` | X11 (`XPutImage` / MIT-SHM) / Wayland | Pango/Cairo / Bitmap Fallback | **Source-Implemented / Unverified** |
+| **macOS (12+)** | `arm64`, `x86_64` | Cocoa (`TKGPUCocoaHost.m` + Retina DPI) | CoreText Native (`TKGPUCoreText.C`) / Bitmap Fallback | **Source-Implemented / Unverified** |
 | **Windows XP (SP3)** | `x86` | Legacy Win32 GDI (`-DTKGPU_LEGACY_WINDOWS_TARGET=xp`) | Uniscribe (`Tahoma` / `Lucida Console`) / Bitmap Fallback | **Local VM Verified** (PE32 OS 5.1 / MSVCRT, `72/72` CTest, live Kerbot Drone GUI in XP SP3 VM) |
 | **ReactOS 0.4.16** | `x86` | Legacy Win32 GDI (`-DTKGPU_LEGACY_WINDOWS_TARGET=xp`) | Uniscribe (`Tahoma` / `Lucida Console`) / Bitmap Fallback | **Local VM Verified** (XP PE32 / MSVCRT, live interactive Kerbot Drone GUI in ReactOS 0.4.16 VM) |
 | **Windows 95 / 98 / Vista / 7 / 8.1** | `x86`, `x86_64` | Win32 GDI (legacy options for 95/98) | Uniscribe / `.tgf` Font Pack | **Contract Target (Unverified)** |

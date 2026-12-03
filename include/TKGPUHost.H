@@ -63,6 +63,9 @@ TKGPU_HOST_API int TKGPU_HostSplit(TKGPUHost *,const char *,int *,const char ***
 TKGPU_HOST_API void TKGPU_HostFree(void *);
 TKGPU_HOST_API int TKGPU_HostEvent(int flags);
 TKGPU_HOST_API int TKGPU_HostWindows(void);
+/* High-throughput FPV/video frame ingestion directly into a named PhotoImage. */
+TKGPU_HOST_API int TKGPU_HostPhotoBlitBGRA(TKGPUHost *,const char *name,int width,int height,const void *bgra,size_t stride);
+TKGPU_HOST_API int TKGPU_HostPhotoBlitNV12(TKGPUHost *,const char *name,int width,int height,const void *y_plane,size_t y_stride,const void *uv_plane,size_t uv_stride);
 #ifdef __cplusplus
 }
 #endif

@@ -514,6 +514,15 @@ done:
     DeleteDC(dc); return rc;
 }
 const char *tg_text_native_backend(void) { return "uniscribe"; }
+#elif defined(TKGPU_TEXT_CORETEXT)
+#include "TKGPUCoreText.H"
+static int native(const char *text,int scale,int *width,int *height,
+                  tg_canvas *c,tg_rect clip,int x,int y,uint32_t rgb,
+                  size_t *byte,int *pixel,int hit,size_t selection_end,const char *font_spec,tg_visual_cursor *cursor) {
+    return tg_coretext_native(text,scale,tg_text_get_active_dpi(),width,height,
+                              c,clip,x,y,rgb,byte,pixel,hit,selection_end,font_spec,cursor);
+}
+const char *tg_text_native_backend(void) { return "coretext"; }
 #else
 #include "TKGPULegacyUnicode.H"
 static const char *legacy_font_pack_env(char *buf,size_t cap) {

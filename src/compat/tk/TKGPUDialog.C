@@ -1,6 +1,7 @@
 #include "TKGPUWindow.H"
 #include "../../core/TKGPUCoreInternal.H"
 #include "../../core/TKGPUList.H"
+#include "../../platform/desktop/TKGPUDesktop.H"
 #include <string.h>
 #include <stdio.h>
 #ifdef _WIN32
@@ -95,6 +96,12 @@ static int dir_dialog(Tcl_Interp *i,HWND owner,size_t n,char **a) {
         else if(!strcmp(a[k],"-initialdir")) initialdir=a[k+1];
         else if(!strcmp(a[k],"-parent")||!strcmp(a[k],"-mustexist")) continue;
         else return err(i,"unsupported directory dialog option");
+    }
+    char modern[MAX_WORD];
+    int modern_rc=tg_desktop_modern_file_dialog(owner,2,title,initialdir,"",modern,sizeof modern);
+    if(modern_rc>=0) {
+        for(char *p=modern;*p;p++) if(*p=='\\') *p='/';
+        return tg_set_result(i,modern_rc?modern:"",TG_OK);
     }
     WCHAR wt[512],init[4096];
     if(!wide(title,wt,512)||!wide(initialdir,init,4096)) return err(i,"invalid directory dialog options");

@@ -248,6 +248,22 @@ static int common_option(tg_ui *u,tg_widget *w,const char *key,const char *value
         else w->background_alpha=a;
         return TG_OK;
     }
+    if(!strcmp(key,"-radius")||!strcmp(key,"-shadow")) {
+        int n; if(w->kind==TG_MENU||w->kind==TG_TOPLEVEL||!dim(value,&n)) return TG_ERROR;
+        if(!strcmp(key,"-radius")) { if(n>64) return TG_ERROR; w->corner_radius=n; }
+        else { if(n>32) return TG_ERROR; w->shadow_blur=n; }
+        return TG_OK;
+    }
+    if(!strcmp(key,"-gradient")) {
+        if(w->kind==TG_MENU||w->kind==TG_TOPLEVEL) return TG_ERROR;
+        if(!*value) { w->has_gradient=0; return TG_OK; }
+        const char *p=value; char cstr[32],dir[32]="vertical";
+        if(tg_list_next(&p,cstr,sizeof cstr)!=1||!color(cstr,&w->gradient_end)) return TG_ERROR;
+        (void)tg_list_next(&p,dir,sizeof dir);
+        w->gradient_vertical=strcmp(dir,"horizontal")!=0;
+        w->has_gradient=1;
+        return TG_OK;
+    }
     if(!strcmp(key,"-foreground")||!strcmp(key,"-fg")) {
         if(!color(value,&w->fg)) return TG_ERROR;
         w->explicit_fg=1; return TG_OK;
@@ -282,6 +298,8 @@ static void common_apply(tg_ui *u,tg_widget *w,const tg_widget *opt) {
     tg_canvas_view_clamp(w);
     w->ttk_state_set=opt->ttk_state_set; w->ttk_state_clear=opt->ttk_state_clear;
     w->opacity=opt->opacity; w->background_alpha=opt->background_alpha; w->group_opacity=opt->group_opacity; w->color_alpha=opt->color_alpha;
+    w->corner_radius=opt->corner_radius; w->shadow_blur=opt->shadow_blur;
+    w->has_gradient=opt->has_gradient; w->gradient_vertical=opt->gradient_vertical; w->gradient_end=opt->gradient_end;
     w->option_width=opt->option_width; w->option_height=opt->option_height;
     w->has_width=opt->has_width; w->has_height=opt->has_height;
     if(u->native_toplevels&&w->themed&&(w->kind==TG_LABEL||w->kind==TG_BUTTON||tg_toggle_kind(w->kind))) {
@@ -621,6 +639,13 @@ static int widget_cget_value(const tg_ui *u,const tg_widget *w,const char *name,
         unsigned alpha=!strcmp(name,"-opacity")?w->opacity:!strcmp(name,"-groupopacity")?w->group_opacity:w->background_alpha;
         int z=snprintf(b,cap,"%.9g",alpha/255.0);
         return z>=0&&(size_t)z<cap?TG_OK:TG_ERROR;
+    }
+    if(!strcmp(name,"-radius")) { snprintf(b,cap,"%d",w->corner_radius); return TG_OK; }
+    if(!strcmp(name,"-shadow")) { snprintf(b,cap,"%d",w->shadow_blur); return TG_OK; }
+    if(!strcmp(name,"-gradient")) {
+        if(!w->has_gradient) return out(b,cap,"",TG_OK);
+        snprintf(b,cap,"#%06lx %s",(unsigned long)w->gradient_end,w->gradient_vertical?"vertical":"horizontal");
+        return TG_OK;
     }
     if(!strcmp(name,"-foreground")||!strcmp(name,"-fg")) {
         uint32_t fg=w->explicit_fg?w->fg:character_size(w->kind)&&(w->kind==TG_ENTRY||w->kind==TG_TEXT||w->kind==TG_LISTBOX)?0x101b2b:0xf0f5ff;

@@ -19,7 +19,8 @@ set(TKGPU_CORE
   src/render/async/TKGPUAsync.C src/render/async/TKGPUSnapshot.C
   src/render/raster/TKGPUClip.C src/render/raster/TKGPUStroke.C src/render/raster/TKGPUEllipse.C
   src/render/raster/TKGPUPixelBlend.C src/render/image/TKGPUImageBlit.C src/render/image/TKGPUPhoto.C
-  src/render/text/TKGPUFallbackFont.C src/render/text/TKGPUTextRaster.C src/render/text/TKGPUTextLayout.C src/render/text/TKGPUNativeText.C src/render/text/TKGPULegacyUnicode.C
+  src/render/effects/TKGPUEffects.C src/render/scene3d/TKGPUViewport3D.C
+  src/render/text/TKGPUFallbackFont.C src/render/text/TKGPUTextRaster.C src/render/text/TKGPUTextLayout.C src/render/text/TKGPUNativeText.C src/render/text/TKGPULegacyUnicode.C src/render/text/TKGPUCoreText.C
   src/widgets/image/TKGPUImageRegistry.C src/widgets/image/TKGPUImageCommands.C
   src/widgets/canvas/TKGPUCanvasItems.C src/widgets/canvas/TKGPUCanvasPaint.C src/widgets/canvas/TKGPUCanvasCommands.C
   src/widgets/ttk/TKGPUStyle.C src/widgets/ttk/TKGPUIndicators.C src/widgets/ttk/TKGPUExtra.C src/widgets/ttk/TKGPUChoice.C src/widgets/ttk/TKGPUNotebook.C src/widgets/ttk/TKGPUToggle.C src/widgets/ttk/TKGPUContainers.C src/widgets/ttk/tree/TKGPUTree.C src/widgets/controls/TKGPUControls.C src/widgets/controls/TKGPUEntry.C
@@ -92,6 +93,8 @@ set(TKGPU_COMPAT
   src/host/TKGPUHostRuntime.C src/host/commands/TKGPUHostCommands.C
   src/host/values/TKGPUHostValues.C src/host/images/TKGPUHostPhoto.C
   src/compat/tk/TKGPUAnimation.C src/compat/tk/TKGPUFont.C src/compat/tk/TKGPUHotkeys.C src/compat/tk/TKGPUClipboard.C src/compat/tk/TKGPUDialog.C src/compat/tk/TKGPUWindowCommand.C src/compat/tk/TKGPUWindowRegistry.C src/compat/tk/TKGPUWindowScene.C
+  src/compat/tk/TKGPUScene3DCommand.C src/compat/tk/TKGPUDesktopCommand.C src/compat/tk/TKGPUEnterpriseCommand.C
+  src/platform/enterprise/TKGPUA11y.C src/platform/enterprise/TKGPUVideoSurface.C src/platform/enterprise/TKGPUWebView.C
   src/compat/TKGPUCompatInterp.C src/compat/interp/TKGPUCompatInit.C src/compat/interp/TKGPUCompatRecord.C src/platform/process/TKGPUExecutable.C src/compat/TKGPUCompatVars.C
   src/compat/commands/TKGPUCompatObjCommand.C src/compat/interp/TKGPUCompatEvalFile.C
   src/compat/interp/TKGPUCompatError.C src/compat/interp/TKGPUCompatLimits.C src/compat/interp/TKGPUCompatComplete.C src/compat/loader/TKGPUCompatLoad.C
@@ -126,6 +129,9 @@ if(TKGPU_NATIVE_TEXT AND (NOT TKGPU_LEGACY_WINDOWS OR TKGPU_LEGACY_WINDOWS_TARGE
   if(WIN32)
     target_compile_definitions(tkgpu_core PRIVATE TKGPU_TEXT_UNISCRIBE)
     target_link_libraries(tkgpu_core PUBLIC usp10 gdi32)
+  elseif(APPLE)
+    target_compile_definitions(tkgpu_core PRIVATE TKGPU_TEXT_CORETEXT)
+    target_link_libraries(tkgpu_core PUBLIC "-framework CoreText" "-framework CoreGraphics" "-framework CoreFoundation")
   else()
     find_package(PkgConfig QUIET)
     if(PkgConfig_FOUND)
@@ -173,7 +179,7 @@ set(TKGPU_LINUX_X11_ENABLED OFF)
 set(TKGPU_LINUX_WAYLAND_ENABLED OFF)
 set(TKGPU_WAYLAND_GEN_SOURCES)
 if(WIN32)
-  list(APPEND TKGPU_COMPAT src/platform/window/win32/TKGPUWinHost.C src/platform/window/win32/TKGPUWinDpi.C)
+  list(APPEND TKGPU_COMPAT src/platform/window/win32/TKGPUWinHost.C src/platform/window/win32/TKGPUWinDpi.C src/platform/window/win32/TKGPUWinBackdrop.C src/platform/desktop/TKGPUWinDesktop.C)
   if(NOT TKGPU_LEGACY_WINDOWS)
     include(CheckIncludeFile)
     check_include_file(d3d11.h TKGPU_HAVE_D3D11_H)
@@ -183,7 +189,9 @@ if(WIN32)
   endif()
 elseif(APPLE AND TKGPU_COCOA)
   enable_language(OBJC)
+  list(APPEND TKGPU_COMPAT src/platform/desktop/TKGPUPosixDesktop.C)
 elseif(UNIX AND NOT APPLE)
+  list(APPEND TKGPU_COMPAT src/platform/desktop/TKGPUPosixDesktop.C)
   if(TKGPU_X11)
     find_package(X11 QUIET)
     if(X11_FOUND)
@@ -225,7 +233,7 @@ elseif(UNIX AND NOT APPLE)
     list(APPEND TKGPU_COMPAT src/platform/window/TKGPUUnavailableHost.C)
   endif()
 else()
-  list(APPEND TKGPU_COMPAT src/platform/window/TKGPUUnavailableHost.C)
+  list(APPEND TKGPU_COMPAT src/platform/desktop/TKGPUPosixDesktop.C src/platform/window/TKGPUUnavailableHost.C)
 endif()
 set_source_files_properties(${TKGPU_COMPAT} tests/abi/TKGPUCompatTests.C
   tests/abi/TKGPUCompatVarTests.C tests/abi/TKGPUCompatExprTests.C
@@ -314,11 +322,31 @@ elseif(TKGPU_LINUX_X11_ENABLED OR TKGPU_LINUX_WAYLAND_ENABLED)
     endif()
   endif()
 endif()
-set_source_files_properties(tests/platform/TKGPUDisplayScaleTests.C PROPERTIES LANGUAGE C)
+set_source_files_properties(tests/platform/TKGPUDisplayScaleTests.C
+  tests/render/TKGPUScene3DTests.C
+  tests/render/TKGPUEffectsTests.C
+  tests/platform/TKGPUDesktopTests.C
+  tests/platform/TKGPUEnterpriseTests.C PROPERTIES LANGUAGE C)
 add_executable(tkgpu_display_scale_tests tests/platform/TKGPUDisplayScaleTests.C)
 target_link_libraries(tkgpu_display_scale_tests PRIVATE tkgpu_compat tkgpu_core)
 add_test(NAME display_scale COMMAND tkgpu_display_scale_tests)
 set_tests_properties(display_scale PROPERTIES SKIP_RETURN_CODE 77)
+add_executable(tkgpu_scene3d_tests tests/render/TKGPUScene3DTests.C)
+target_link_libraries(tkgpu_scene3d_tests PRIVATE tkgpu_compat tkgpu_core)
+add_test(NAME scene3d COMMAND tkgpu_scene3d_tests)
+set_tests_properties(scene3d PROPERTIES SKIP_RETURN_CODE 77)
+add_executable(tkgpu_effects_tests tests/render/TKGPUEffectsTests.C)
+target_link_libraries(tkgpu_effects_tests PRIVATE tkgpu_compat tkgpu_core)
+add_test(NAME visual_effects COMMAND tkgpu_effects_tests)
+set_tests_properties(visual_effects PROPERTIES SKIP_RETURN_CODE 77)
+add_executable(tkgpu_desktop_tests tests/platform/TKGPUDesktopTests.C)
+target_link_libraries(tkgpu_desktop_tests PRIVATE tkgpu_compat tkgpu_core)
+add_test(NAME desktop_integration COMMAND tkgpu_desktop_tests)
+set_tests_properties(desktop_integration PROPERTIES SKIP_RETURN_CODE 77)
+add_executable(tkgpu_enterprise_tests tests/platform/TKGPUEnterpriseTests.C)
+target_link_libraries(tkgpu_enterprise_tests PRIVATE tkgpu_compat tkgpu_core)
+add_test(NAME enterprise_modules COMMAND tkgpu_enterprise_tests)
+set_tests_properties(enterprise_modules PROPERTIES SKIP_RETURN_CODE 77)
 if(NOT WIN32)
   find_package(Threads REQUIRED)
   target_link_libraries(tkgpu_compat PRIVATE Threads::Threads)

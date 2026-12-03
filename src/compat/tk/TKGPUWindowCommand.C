@@ -3,6 +3,7 @@
 #include "TKGPUScene3DCommand.H"
 #include "TKGPUDesktopCommand.H"
 #include "TKGPUEnterpriseCommand.H"
+#include "../../widgets/ttk/TKGPUStyleTransitions.H"
 #include "TKGPUText.H"
 #include "../../core/TKGPUCoreInternal.H"
 #include "../../platform/display/TKGPUDisplayScale.H"
@@ -90,6 +91,8 @@ int tg_window_command(Tcl_Interp *i,size_t n,char **a) {
     if(desktop_cmd>=0) return desktop_cmd;
     int enterprise_cmd=tg_enterprise_command(i,n,a);
     if(enterprise_cmd>=0) return enterprise_cmd;
+    int svg_css_cmd=tg_svg_css_command(i,n,a);
+    if(svg_css_cmd>=0) return svg_css_cmd;
     if(!strcmp(a[0],"tkgpu::text_backend")) {
         if(n!=1) return error(i);
         return tg_set_result(i,tg_text_native_enabled()?tg_text_native_backend():"bitmap",TG_OK);

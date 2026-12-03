@@ -11,8 +11,27 @@ ABI = 1
 ABI_REVISION = 4
 
 
-def load(path):
+def find_bundled_library():
+    """Locate the TKGPU shared library shipped inside an installed wheel or bundle."""
+    env_path = os.environ.get("TKGPU_LIBRARY")
+    if env_path and os.path.isfile(env_path):
+        return env_path
+    pkg_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates = ("tkgp.dll", "libTKGPUCompat.so", "libTKGPUCompat.dylib")
+    for base in (pkg_dir, os.path.dirname(os.path.dirname(pkg_dir))):
+        for name in candidates:
+            full = os.path.join(base, name)
+            if os.path.isfile(full):
+                return full
+    raise FileNotFoundError(
+        "Could not locate bundled TKGPU native library; pass library=... or set TKGPU_LIBRARY"
+    )
+
+
+def load(path=None):
     # Keep one bound library object per canonical path for the process lifetime.
+    if path is None:
+        path = find_bundled_library()
     return _load(os.path.realpath(str(path)))
 
 

@@ -4,7 +4,13 @@
 #include "../../widgets/controls/TKGPUControls.H"
 #include "TKGPUUtf8.H"
 #include <string.h>
-#if defined(_WIN32)||defined(TKGPU_COCOA)
+#if defined(_WIN32)||defined(TKGPU_COCOA)||defined(TKGPU_WAYLAND_HOST)||defined(TKGPU_ANDROID_HOST)||defined(TKGPU_IOS_HOST)
+#ifdef TKGPU_ANDROID_HOST
+#include "../../platform/window/android/TKGPUAndroidHost.H"
+#endif
+#ifdef TKGPU_IOS_HOST
+#include "../../platform/window/ios/TKGPUiOSHost.H"
+#endif
 static size_t byte_at(const char *text,size_t index) {
     size_t at=0,n=strlen(text);
     while(at<n&&index--) { uint32_t scalar; size_t used; if(tg_utf8_decode((const unsigned char *)text+at,n-at,&scalar,&used)!=TG_OK) return n; at+=used; }
@@ -75,14 +81,23 @@ static int get(HWND hwnd,char *text,size_t capacity) {
     GlobalUnlock(memory); CloseClipboard(); return n>0;
 }
 #endif
-#else
+#elif defined(TKGPU_COCOA)
 static int put(void *unused,const char *text) { (void)unused; return tg_cocoa_clipboard_put(text); }
 static int get(void *unused,char *text,size_t cap) { (void)unused; return tg_cocoa_clipboard_get(text,cap); }
+#elif defined(TKGPU_ANDROID_HOST)
+static int put(void *unused,const char *text) { (void)unused; return TKGPU_AndroidClipboardPut(text); }
+static int get(void *unused,char *text,size_t cap) { (void)unused; return TKGPU_AndroidClipboardGet(text,cap); }
+#elif defined(TKGPU_IOS_HOST)
+static int put(void *unused,const char *text) { (void)unused; return tg_ios_clipboard_put(text); }
+static int get(void *unused,char *text,size_t cap) { (void)unused; return tg_ios_clipboard_get(text,cap); }
+#else
+static int put(tg_window *w,const char *text) { return tg_linux_clipboard_put(w,text); }
+static int get(tg_window *w,char *text,size_t cap) { return tg_linux_clipboard_get(w,text,cap); }
 #endif
 #endif
 int tg_clipboard_command(Tcl_Interp *i,size_t n,char **a) {
     if(n!=4||strcmp(a[0],"event")||strcmp(a[1],"generate")||(strcmp(a[3],"<<Copy>>")&&strcmp(a[3],"<<Cut>>")&&strcmp(a[3],"<<Paste>>"))) return -1;
-#if defined(_WIN32)||defined(TKGPU_COCOA)
+#if defined(_WIN32)||defined(TKGPU_COCOA)||defined(TKGPU_WAYLAND_HOST)||defined(TKGPU_ANDROID_HOST)||defined(TKGPU_IOS_HOST)
     tg_widget *w=tg_lookup(tg_interp_ui(i),tg_ui_find(tg_interp_ui(i),a[2]));
     tg_window *window=tg_window_for_widget(i,a[2]);
     if(!w||w->kind!=TG_ENTRY||!window) return tg_set_result(i,"unsupported clipboard target",TG_ERROR);
@@ -92,9 +107,17 @@ int tg_clipboard_command(Tcl_Interp *i,size_t n,char **a) {
     if(!paste) {
         if(w->show[0]||last<=first) return tg_set_result(i,"",TG_OK);
         memcpy(buffer,w->text+first,last-first); buffer[last-first]=0;
+#ifdef TKGPU_WAYLAND_HOST
+        if(!put(window,buffer)) return tg_set_result(i,"clipboard is unavailable",TG_ERROR);
+#else
         if(!put(window->native,buffer)) return tg_set_result(i,"clipboard is unavailable",TG_ERROR);
+#endif
     } else {
+#ifdef TKGPU_WAYLAND_HOST
+        if(!get(window,buffer,sizeof buffer)) return tg_set_result(i,"",TG_OK);
+#else
         if(!get(window->native,buffer,sizeof buffer)) return tg_set_result(i,"",TG_OK);
+#endif
         if(strlen(w->text)-(last-first)+strlen(buffer)>=sizeof w->text) return tg_set_result(i,"pasted text exceeds entry capacity",TG_ERROR);
     }
     if(cut||paste) {

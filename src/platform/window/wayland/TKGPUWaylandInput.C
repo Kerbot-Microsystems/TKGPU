@@ -1,5 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "TKGPUWaylandInput.H"
+#include "TKGPUWaylandData.H"
+#include "TKGPUWaylandIme.H"
 #include "../../../widgets/TKGPUWidgetInternal.H"
 #include "TKGPUUtf8.H"
 #include <string.h>
@@ -131,6 +133,14 @@ static void pointer_button(void *data, struct wl_pointer *pointer, uint32_t seri
             xdg_toplevel_resize(n->toplevel, n->seat, serial, XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT);
             wl_display_flush(n->display);
             return;
+        }
+        if(n->csd_enabled && (!g || g->id == n->owner->root)) {
+            int cap_h = tg_dpi_scale_px(28, n->owner->dpi);
+            if(n->pointer_y >= 0 && n->pointer_y < cap_h) {
+                xdg_toplevel_move(n->toplevel, n->seat, serial);
+                wl_display_flush(n->display);
+                return;
+            }
         }
     }
     tg_window_input(n->owner,
@@ -351,7 +361,11 @@ void tg_wl_input_bind_seat(tg_wl_window *n, struct wl_registry *registry, uint32
     if(!n || !registry || n->seat) return;
     uint32_t bind_ver = version < 5 ? version : 5;
     n->seat = (struct wl_seat *)wl_registry_bind(registry, name, &wl_seat_interface, bind_ver);
-    if(n->seat) wl_seat_add_listener(n->seat, &g_seat_listener, n);
+    if(n->seat) {
+        wl_seat_add_listener(n->seat, &g_seat_listener, n);
+        tg_wl_data_attach_seat(n);
+        tg_wl_ime_attach_seat(n);
+    }
 }
 
 void tg_wl_input_destroy(tg_wl_window *n) {

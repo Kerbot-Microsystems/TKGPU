@@ -14,7 +14,7 @@ from .images import decode_image
 
 
 class TkApp(Host):
-    def __init__(self, library, gui=False, wantobjects=False):
+    def __init__(self, library=None, gui=False, wantobjects=False):
         super().__init__(library, gui)
         self._photo_names = set()
         self._wantobjects = bool(wantobjects)

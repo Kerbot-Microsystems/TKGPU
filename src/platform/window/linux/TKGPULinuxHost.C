@@ -155,6 +155,16 @@ unsigned long tg_linux_window_id(const tg_window *w) {
     return (ops && ops->window_id) ? ops->window_id(w) : 0;
 }
 
+int tg_linux_clipboard_put(tg_window *w, const char *utf8) {
+    const tg_linux_window_ops *ops = window_ops(w);
+    return (ops && ops->clipboard_put) ? ops->clipboard_put(w, utf8) : 0;
+}
+
+int tg_linux_clipboard_get(tg_window *w, char *out, size_t cap) {
+    const tg_linux_window_ops *ops = window_ops(w);
+    return (ops && ops->clipboard_get) ? ops->clipboard_get(w, out, cap) : 0;
+}
+
 const char *tg_linux_windowing_system(const tg_window *w) {
     const tg_linux_window_ops *ops = window_ops(w);
     return (ops && ops->windowing_system) ? ops->windowing_system : "x11";

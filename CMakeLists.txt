@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(TKGPU_Runtime VERSION 0.39.1 LANGUAGES C)
+project(TKGPU_Runtime VERSION 0.40.0 LANGUAGES C)
 if(WIN32)
   enable_language(RC)
 endif()
@@ -19,7 +19,7 @@ set(TKGPU_CORE
   src/render/async/TKGPUAsync.C src/render/async/TKGPUSnapshot.C
   src/render/raster/TKGPUClip.C src/render/raster/TKGPUStroke.C src/render/raster/TKGPUEllipse.C
   src/render/raster/TKGPUPixelBlend.C src/render/image/TKGPUImageBlit.C src/render/image/TKGPUPhoto.C
-  src/render/effects/TKGPUEffects.C src/render/scene3d/TKGPUViewport3D.C
+  src/render/effects/TKGPUEffects.C src/render/scene3d/TKGPUViewport3D.C src/render/gpu/TKGPUGpu3D.C src/render/svg/TKGPUSvg.C
   src/render/text/TKGPUFallbackFont.C src/render/text/TKGPUTextRaster.C src/render/text/TKGPUTextLayout.C src/render/text/TKGPUNativeText.C src/render/text/TKGPULegacyUnicode.C src/render/text/TKGPUCoreText.C
   src/widgets/image/TKGPUImageRegistry.C src/widgets/image/TKGPUImageCommands.C
   src/widgets/canvas/TKGPUCanvasItems.C src/widgets/canvas/TKGPUCanvasPaint.C src/widgets/canvas/TKGPUCanvasCommands.C
@@ -94,7 +94,8 @@ set(TKGPU_COMPAT
   src/host/values/TKGPUHostValues.C src/host/images/TKGPUHostPhoto.C
   src/compat/tk/TKGPUAnimation.C src/compat/tk/TKGPUFont.C src/compat/tk/TKGPUHotkeys.C src/compat/tk/TKGPUClipboard.C src/compat/tk/TKGPUDialog.C src/compat/tk/TKGPUWindowCommand.C src/compat/tk/TKGPUWindowRegistry.C src/compat/tk/TKGPUWindowScene.C
   src/compat/tk/TKGPUScene3DCommand.C src/compat/tk/TKGPUDesktopCommand.C src/compat/tk/TKGPUEnterpriseCommand.C
-  src/platform/enterprise/TKGPUA11y.C src/platform/enterprise/TKGPUVideoSurface.C src/platform/enterprise/TKGPUWebView.C
+  src/widgets/ttk/TKGPUStyleTransitions.C
+  src/platform/enterprise/TKGPUA11y.C src/platform/enterprise/TKGPULinuxAtSpi.C src/platform/enterprise/TKGPUVideoSurface.C src/platform/enterprise/TKGPUWebView.C
   src/compat/TKGPUCompatInterp.C src/compat/interp/TKGPUCompatInit.C src/compat/interp/TKGPUCompatRecord.C src/platform/process/TKGPUExecutable.C src/compat/TKGPUCompatVars.C
   src/compat/commands/TKGPUCompatObjCommand.C src/compat/interp/TKGPUCompatEvalFile.C
   src/compat/interp/TKGPUCompatError.C src/compat/interp/TKGPUCompatLimits.C src/compat/interp/TKGPUCompatComplete.C src/compat/loader/TKGPUCompatLoad.C
@@ -175,6 +176,8 @@ endif()
 option(TKGPU_X11 "Enable native X11 window preview when available" ON)
 option(TKGPU_WAYLAND "Enable native Wayland window host on Linux when available" ON)
 option(TKGPU_COCOA "Experimental macOS Cocoa native window host" OFF)
+option(TKGPU_ANDROID "Enable Android NDK ANativeWindow host" OFF)
+option(TKGPU_IOS "Enable Apple iOS UIKit native window host" OFF)
 set(TKGPU_LINUX_X11_ENABLED OFF)
 set(TKGPU_LINUX_WAYLAND_ENABLED OFF)
 set(TKGPU_WAYLAND_GEN_SOURCES)
@@ -187,6 +190,11 @@ if(WIN32)
       list(APPEND TKGPU_COMPAT src/platform/window/win32/TKGPUD3D11Present.C)
     endif()
   endif()
+elseif(ANDROID OR TKGPU_ANDROID)
+  list(APPEND TKGPU_COMPAT src/platform/desktop/TKGPUPosixDesktop.C src/platform/window/android/TKGPUAndroidHost.C)
+elseif(APPLE AND (IOS OR TKGPU_IOS))
+  enable_language(OBJC)
+  list(APPEND TKGPU_COMPAT src/platform/desktop/TKGPUPosixDesktop.C)
 elseif(APPLE AND TKGPU_COCOA)
   enable_language(OBJC)
   list(APPEND TKGPU_COMPAT src/platform/desktop/TKGPUPosixDesktop.C)
@@ -223,11 +231,17 @@ elseif(UNIX AND NOT APPLE)
       if(TKGPU_WAYLAND_HAVE_XDG_DECORATION)
         tkgpu_generate_wayland_protocol("${TKGPU_WL_DECORATION_XML}" xdg-decoration-unstable-v1 TKGPU_WAYLAND_GEN_SOURCES)
       endif()
+      if(TKGPU_WAYLAND_HAVE_TEXT_INPUT)
+        tkgpu_generate_wayland_protocol("${TKGPU_WL_TEXT_INPUT_XML}" text-input-unstable-v3 TKGPU_WAYLAND_GEN_SOURCES)
+      endif()
       list(APPEND TKGPU_COMPAT
         src/platform/window/wayland/TKGPUWaylandHost.C
         src/platform/window/wayland/TKGPUWaylandShm.C
         src/platform/window/wayland/TKGPUWaylandOutput.C
-        src/platform/window/wayland/TKGPUWaylandInput.C)
+        src/platform/window/wayland/TKGPUWaylandInput.C
+        src/platform/window/wayland/TKGPUWaylandData.C
+        src/platform/window/wayland/TKGPUWaylandIme.C
+        src/platform/window/wayland/TKGPUWaylandEgl.C)
     endif()
   else()
     list(APPEND TKGPU_COMPAT src/platform/window/TKGPUUnavailableHost.C)
@@ -245,7 +259,17 @@ set_source_files_properties(${TKGPU_COMPAT} tests/abi/TKGPUCompatTests.C
   tests/abi/commands/TKGPUCompatObjCommandTests.C tests/abi/interp/TKGPUCompatEvalFileTests.C tests/abi/bignum/TKGPUCompatBignumTests.C tests/abi/bignum/TKGPUCompatBignumSyntaxTests.C PROPERTIES LANGUAGE C)
 add_library(tkgpu_compat SHARED ${TKGPU_COMPAT} ${TKGPU_WAYLAND_GEN_SOURCES})
 _tkgpu_embed_icon(tkgpu_compat 101 "${CMAKE_CURRENT_SOURCE_DIR}/assets/tkgpu-logo.ico")
-if(APPLE AND TKGPU_COCOA)
+if(ANDROID OR TKGPU_ANDROID)
+  target_compile_definitions(tkgpu_compat PRIVATE TKGPU_ANDROID_HOST=1)
+  if(ANDROID)
+    target_link_libraries(tkgpu_compat PRIVATE android log)
+  endif()
+elseif(APPLE AND (IOS OR TKGPU_IOS))
+  set_source_files_properties(src/platform/window/ios/TKGPUiOSHost.M PROPERTIES LANGUAGE OBJC COMPILE_OPTIONS "-fno-objc-arc")
+  target_sources(tkgpu_compat PRIVATE src/platform/window/ios/TKGPUiOSHost.M)
+  target_compile_definitions(tkgpu_compat PRIVATE TKGPU_IOS_HOST=1)
+  target_link_libraries(tkgpu_compat PRIVATE "-framework UIKit" "-framework CoreGraphics" "-framework QuartzCore" "-framework Foundation")
+elseif(APPLE AND TKGPU_COCOA)
   target_sources(tkgpu_compat PRIVATE src/platform/window/cocoa/TKGPUCocoaHost.m)
   target_compile_definitions(tkgpu_compat PRIVATE TKGPU_COCOA)
   target_link_libraries(tkgpu_compat PRIVATE "-framework Cocoa" "-framework CoreGraphics")
@@ -312,9 +336,16 @@ elseif(TKGPU_LINUX_X11_ENABLED OR TKGPU_LINUX_WAYLAND_ENABLED)
     if(TKGPU_WAYLAND_HAVE_XDG_DECORATION)
       target_compile_definitions(tkgpu_compat PRIVATE TKGPU_WL_HAVE_XDG_DECORATION=1)
     endif()
+    if(TKGPU_WAYLAND_HAVE_TEXT_INPUT)
+      target_compile_definitions(tkgpu_compat PRIVATE TKGPU_WL_HAVE_TEXT_INPUT=1)
+    endif()
     if(TKGPU_WAYLAND_HAVE_CURSOR)
       target_compile_definitions(tkgpu_compat PRIVATE TKGPU_WL_HAVE_CURSOR=1)
       target_link_libraries(tkgpu_compat PRIVATE PkgConfig::WAYLAND_CURSOR)
+    endif()
+    if(TKGPU_WAYLAND_HAVE_EGL)
+      target_compile_definitions(tkgpu_compat PRIVATE TKGPU_WL_HAVE_EGL=1)
+      target_link_libraries(tkgpu_compat PRIVATE PkgConfig::WAYLAND_EGL)
     endif()
     find_library(TKGPU_RT_LIB rt)
     if(TKGPU_RT_LIB)
@@ -325,6 +356,7 @@ endif()
 set_source_files_properties(tests/platform/TKGPUDisplayScaleTests.C
   tests/render/TKGPUScene3DTests.C
   tests/render/TKGPUEffectsTests.C
+  tests/render/TKGPUSvgCssTests.C
   tests/platform/TKGPUDesktopTests.C
   tests/platform/TKGPUEnterpriseTests.C PROPERTIES LANGUAGE C)
 add_executable(tkgpu_display_scale_tests tests/platform/TKGPUDisplayScaleTests.C)
@@ -339,6 +371,10 @@ add_executable(tkgpu_effects_tests tests/render/TKGPUEffectsTests.C)
 target_link_libraries(tkgpu_effects_tests PRIVATE tkgpu_compat tkgpu_core)
 add_test(NAME visual_effects COMMAND tkgpu_effects_tests)
 set_tests_properties(visual_effects PROPERTIES SKIP_RETURN_CODE 77)
+add_executable(tkgpu_svg_css_tests tests/render/TKGPUSvgCssTests.C)
+target_link_libraries(tkgpu_svg_css_tests PRIVATE tkgpu_compat tkgpu_core)
+add_test(NAME svg_css_transitions COMMAND tkgpu_svg_css_tests)
+set_tests_properties(svg_css_transitions PROPERTIES SKIP_RETURN_CODE 77)
 add_executable(tkgpu_desktop_tests tests/platform/TKGPUDesktopTests.C)
 target_link_libraries(tkgpu_desktop_tests PRIVATE tkgpu_compat tkgpu_core)
 add_test(NAME desktop_integration COMMAND tkgpu_desktop_tests)
@@ -352,6 +388,7 @@ if(NOT WIN32)
   target_link_libraries(tkgpu_compat PRIVATE Threads::Threads)
 endif()
 if(WIN32 AND NOT TKGPU_LEGACY_WINDOWS AND TKGPU_HAVE_D3D11_H)
+  target_compile_definitions(tkgpu_core PRIVATE TKGPU_D3D11_PRESENT=1)
   target_compile_definitions(tkgpu_compat PRIVATE TKGPU_D3D11_PRESENT=1)
 endif()
 target_include_directories(tkgpu_compat PUBLIC include)

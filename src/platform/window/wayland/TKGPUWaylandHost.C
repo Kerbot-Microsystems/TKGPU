@@ -3,6 +3,9 @@
 #include "TKGPUWaylandShm.H"
 #include "TKGPUWaylandOutput.H"
 #include "TKGPUWaylandInput.H"
+#include "TKGPUWaylandData.H"
+#include "TKGPUWaylandIme.H"
+#include "TKGPUWaylandEgl.H"
 #include "../../time/TKGPUClock.H"
 #include <errno.h>
 #include <poll.h>
@@ -38,7 +41,14 @@ static void registry_global(void *data, struct wl_registry *registry,
         tg_wl_input_bind_seat(n, registry, name, version);
     } else if(!strcmp(interface, wl_output_interface.name)) {
         tg_wl_output_bind(n, registry, name, version);
+    } else if(!strcmp(interface, wl_data_device_manager_interface.name)) {
+        tg_wl_data_bind_manager(n, registry, name, version);
     }
+#ifdef TKGPU_WL_HAVE_TEXT_INPUT
+    else if(!strcmp(interface, zwp_text_input_manager_v3_interface.name)) {
+        tg_wl_ime_bind_manager(n, registry, name, version);
+    }
+#endif
 #ifdef TKGPU_WL_HAVE_VIEWPORTER
     else if(!strcmp(interface, wp_viewporter_interface.name) && !n->viewporter) {
         n->viewporter = (struct wp_viewporter *)wl_registry_bind(registry, name, &wp_viewporter_interface, 1);
@@ -130,6 +140,19 @@ static const struct xdg_toplevel_listener g_xdg_toplevel_listener = {
 #endif
 };
 
+#ifdef TKGPU_WL_HAVE_XDG_DECORATION
+static void decoration_configure(void *data, struct zxdg_toplevel_decoration_v1 *dec, uint32_t mode) {
+    (void)dec;
+    tg_wl_window *n = (tg_wl_window *)data;
+    if(!n) return;
+    n->csd_enabled = (mode == ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE) ? 1 : 0;
+}
+
+static const struct zxdg_toplevel_decoration_v1_listener g_decoration_listener = {
+    decoration_configure
+};
+#endif
+
 static int wl_create_shell_objects(tg_wl_window *n, tg_window *w) {
     if(!n || !n->compositor || !n->wm_base) return 0;
     if(n->surface) return 1;
@@ -154,9 +177,14 @@ static int wl_create_shell_objects(tg_wl_window *n, tg_window *w) {
     if(n->decoration_mgr && !w->override_redirect) {
         n->decoration = zxdg_decoration_manager_v1_get_toplevel_decoration(n->decoration_mgr, n->toplevel);
         if(n->decoration) {
+            zxdg_toplevel_decoration_v1_add_listener(n->decoration, &g_decoration_listener, n);
             zxdg_toplevel_decoration_v1_set_mode(n->decoration, ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
         }
+    } else if(!w->override_redirect) {
+        n->csd_enabled = 1;
     }
+#else
+    if(!w->override_redirect) n->csd_enabled = 1;
 #endif
 
     n->configured = 0;
@@ -167,6 +195,7 @@ static int wl_create_shell_objects(tg_wl_window *n, tg_window *w) {
 
 static void wl_destroy_shell_objects(tg_wl_window *n) {
     if(!n) return;
+    tg_wl_egl_destroy(n);
     tg_wl_shm_destroy(&n->shm);
 #ifdef TKGPU_WL_HAVE_XDG_DECORATION
     if(n->decoration) { zxdg_toplevel_decoration_v1_destroy(n->decoration); n->decoration = NULL; }
@@ -221,6 +250,10 @@ static int wl_open(tg_window *w) {
 
     w->native = n;
     w->map_pending = 1;
+    {
+        const char *gp = getenv("TKGPU_GPU_PRESENT");
+        n->gpu_present_enabled = (gp && *gp && strcmp(gp, "0") != 0) ? 1 : 0;
+    }
     tg_wl_output_recompute_scale(n);
     return 1;
 }
@@ -238,6 +271,8 @@ static void wl_free_native(tg_window *w) {
     tg_wl_window *n = w ? (tg_wl_window *)w->native : NULL;
     if(!n) return;
     wl_close_native(w);
+    tg_wl_ime_destroy(n);
+    tg_wl_data_destroy(n);
     tg_wl_input_destroy(n);
     tg_wl_output_destroy_all(n);
 #ifdef TKGPU_WL_HAVE_XDG_DECORATION
@@ -312,12 +347,29 @@ static int wl_poll_native(tg_window *w) {
         (void)tg_clock_now(&begin);
         (void)tg_window_select(w, n->pixel_w, n->pixel_h);
         int changed = tg_window_refresh(w, n->pixel_w, n->pixel_h);
-        if((changed || n->force_full_upload) && tg_wl_shm_present(n, w->canvas, changed, n->force_full_upload)) {
-            painted = 1;
-            (void)tg_clock_now(&end);
-            w->present_frames++;
-            w->last_frame_us = end >= begin ? (end - begin) * 1000u : 0u;
-            w->present_time_us += w->last_frame_us;
+        if(changed || n->force_full_upload) {
+            int ok = 0;
+            if(n->gpu_present_enabled) {
+                ok = tg_wl_egl_present(n, w->canvas);
+                if(ok) {
+                    w->gpu_present_active = 1;
+                    w->gpu_frames++;
+                    n->force_full_upload = 0;
+                } else {
+                    n->gpu_present_enabled = 0;
+                    w->gpu_present_active = 0;
+                }
+            }
+            if(!ok) {
+                ok = tg_wl_shm_present(n, w->canvas, changed, n->force_full_upload);
+            }
+            if(ok) {
+                painted = 1;
+                (void)tg_clock_now(&end);
+                w->present_frames++;
+                w->last_frame_us = end >= begin ? (end - begin) * 1000u : 0u;
+                w->present_time_us += w->last_frame_us;
+            }
         }
     }
     return events > 0 || painted;
@@ -406,7 +458,19 @@ static int wl_override(tg_window *w, int enabled) {
     return 1;
 }
 
-static int wl_custom_caption(tg_window *w, int enabled) { (void)w; (void)enabled; return 0; }
+static int wl_custom_caption(tg_window *w, int enabled) {
+    tg_wl_window *n = w ? (tg_wl_window *)w->native : NULL;
+    if(!n) return 0;
+    n->csd_enabled = enabled ? 1 : 0;
+#ifdef TKGPU_WL_HAVE_XDG_DECORATION
+    if(n->decoration) {
+        zxdg_toplevel_decoration_v1_set_mode(n->decoration,
+            enabled ? ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE : ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+        wl_display_flush(n->display);
+    }
+#endif
+    return 1;
+}
 static int wl_caption_action(tg_window *w, int action) {
     tg_wl_window *n = w ? (tg_wl_window *)w->native : NULL;
     if(!n || !n->toplevel) return 0;
@@ -446,6 +510,16 @@ static unsigned long wl_window_id(const tg_window *w) {
     return n ? n->surface_id : 0;
 }
 
+static int wl_clipboard_put(tg_window *w, const char *utf8) {
+    tg_wl_window *n = w ? (tg_wl_window *)w->native : NULL;
+    return tg_wl_clipboard_put(n, utf8);
+}
+
+static int wl_clipboard_get(tg_window *w, char *out, size_t cap) {
+    tg_wl_window *n = w ? (tg_wl_window *)w->native : NULL;
+    return tg_wl_clipboard_get(n, out, cap);
+}
+
 const tg_linux_window_ops tg_wayland_window_ops = {
     "wayland",
     "wayland",
@@ -470,5 +544,7 @@ const tg_linux_window_ops tg_wayland_window_ops = {
     wl_stack,
     wl_client_size,
     wl_window_fd,
-    wl_window_id
+    wl_window_id,
+    wl_clipboard_put,
+    wl_clipboard_get
 };

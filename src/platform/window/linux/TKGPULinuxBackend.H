@@ -27,6 +27,8 @@ typedef struct tg_linux_window_ops {
     int (*client_size)(tg_window *w, int *width, int *height);
     int (*window_fd)(const tg_window *w);
     unsigned long (*window_id)(const tg_window *w);
+    int (*clipboard_put)(tg_window *w, const char *utf8);
+    int (*clipboard_get)(tg_window *w, char *out, size_t cap);
 } tg_linux_window_ops;
 
 #ifdef TKGPU_X11_HOST

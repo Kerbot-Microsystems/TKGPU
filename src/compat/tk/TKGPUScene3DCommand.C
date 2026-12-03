@@ -176,12 +176,20 @@ int tg_scene3d_command(Tcl_Interp *i, size_t n, char **a) {
         if(i->tk_invalidate && i->tk_host) i->tk_invalidate(i->tk_host);
         return tg_set_result(i, "", TG_OK);
     }
+    if(!strcmp(a[1], "backend") && n == 4) {
+        if(!strcmp(a[3], "auto")) tg_scene3d_set_backend(s, TG_3D_BACKEND_AUTO);
+        else if(!strcmp(a[3], "cpu")) tg_scene3d_set_backend(s, TG_3D_BACKEND_CPU);
+        else if(!strcmp(a[3], "gpu")) tg_scene3d_set_backend(s, TG_3D_BACKEND_GPU);
+        else return tg_set_result(i, "unknown 3D backend (auto|cpu|gpu)", TG_ERROR);
+        return tg_set_result(i, "", TG_OK);
+    }
     if(!strcmp(a[1], "stats") && n == 3) {
         tg_scene3d_stats st;
         tg_scene3d_get_stats(s, &st);
-        char b[256];
-        snprintf(b, sizeof b, "triangles %zu points %zu rendered_tris %zu rendered_points %zu width %d height %d",
-                 st.triangle_count, st.point_count, st.rendered_triangles, st.rendered_points, st.width, st.height);
+        char b[320];
+        snprintf(b, sizeof b, "triangles %zu points %zu rendered_tris %zu rendered_points %zu width %d height %d backend %s",
+                 st.triangle_count, st.point_count, st.rendered_triangles, st.rendered_points,
+                 st.width, st.height, tg_scene3d_active_backend(s));
         return tg_set_result(i, b, TG_OK);
     }
     return tg_set_result(i, "unsupported tkgpu::scene3d subcommand", TG_ERROR);

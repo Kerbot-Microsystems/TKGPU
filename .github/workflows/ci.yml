@@ -9,7 +9,7 @@ on:
 
 jobs:
   windows-build-and-test:
-    name: Windows x64 (MSVC / Direct3D 11 / GDI)
+    name: Windows x64 (MSVC / Direct3D 11 3D+UI / UIA / WebView2 / pip wheel)
     runs-on: windows-latest
     timeout-minutes: 25
 
@@ -38,11 +38,21 @@ jobs:
 
       - name: Run Python Host qualification and ABI audit
         run: |
-          python -m pip install Pillow
+          python -m pip install Pillow setuptools wheel
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build --config Release --target tkgpu_host_bundle
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/TKGPUQualifyHost.py --build build --bundle build/tkgpu-host --config Release --require-pillow --output qualification-report.json
+
+      - name: Build and verify pip install tkgpu wheel
+        run: |
+          $env:TKGPU_PREBUILT_DIR = "$PWD\build"
+          python -m pip wheel --no-build-isolation --no-deps . -w dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $whl = (Get-ChildItem dist\tkgpu-*.whl | Select-Object -First 1).FullName
+          python -m pip install --force-reinstall --no-deps "$whl"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c "import tkgpu; h = tkgpu.Host(gui=True); print('wheel host:', h.eval('tkgpu::a11y status'), '|', h.eval('tkgpu::webview probe')); h.close()"
 
       - name: Upload Windows Qualification Artifact
         uses: actions/upload-artifact@v4
@@ -53,7 +63,7 @@ jobs:
           if-no-files-found: ignore
 
   linux-build-and-test:
-    name: Linux x86_64 (GCC / Wayland + X11 / XRandR / MIT-SHM / Pango)
+    name: Linux x86_64 (Wayland EGL+IME+DnD / X11 / Weston / pip wheel / Android NDK arm64)
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -74,6 +84,8 @@ jobs:
             libwayland-dev \
             wayland-protocols \
             libxkbcommon-dev \
+            libegl-dev \
+            libgles-dev \
             weston \
             libpango1.0-dev \
             libcairo2-dev \
@@ -115,13 +127,37 @@ jobs:
           done
           test -S "$XDG_RUNTIME_DIR/tkgpu-wayland-ci"
           WAYLAND_DISPLAY=tkgpu-wayland-ci TKGPU_WINDOW_BACKEND=wayland TKGPU_NATIVE_TEXT=1 ./build/tkgpu_display_scale_tests
+          WAYLAND_DISPLAY=tkgpu-wayland-ci TKGPU_WINDOW_BACKEND=wayland ./build/tkgpu_svg_css_tests
+          WAYLAND_DISPLAY=tkgpu-wayland-ci TKGPU_WINDOW_BACKEND=wayland ./build/tkgpu_enterprise_tests
           WAYLAND_DISPLAY=tkgpu-wayland-ci TKGPU_WINDOW_BACKEND=wayland ./build/tkgpu_compat_tk_tests
 
       - name: Run Python Host qualification and ABI audit
         run: |
-          python -m pip install Pillow
+          python -m pip install Pillow setuptools wheel
           cmake --build build --config Release --target tkgpu_host_bundle
           xvfb-run -a python tools/TKGPUQualifyHost.py --build build --bundle build/tkgpu-host --config Release --require-pillow --output qualification-report.json
+
+      - name: Build and verify pip install tkgpu wheel
+        run: |
+          TKGPU_PREBUILT_DIR="$PWD/build" python -m pip wheel --no-build-isolation --no-deps . -w dist
+          python -m pip install --force-reinstall --no-deps dist/tkgpu-*.whl
+          xvfb-run -a python -c "import tkgpu; h = tkgpu.Host(gui=True); print('wheel host:', h.eval('tkgpu::a11y status'), '|', h.eval('tkgpu::webview probe')); h.close()"
+
+      - name: Cross-compile Android arm64-v8a (NDK)
+        run: |
+          NDK_PATH="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}}"
+          if [ -n "$NDK_PATH" ] && [ -f "$NDK_PATH/build/cmake/android.toolchain.cmake" ]; then
+            cmake -S . -B build-android-arm64 \
+              -DCMAKE_TOOLCHAIN_FILE=cmake/platform/AndroidNDK.cmake \
+              -DTKGPU_ANDROID_NDK="$NDK_PATH" \
+              -DANDROID_ABI=arm64-v8a \
+              -DANDROID_PLATFORM=android-24 \
+              -DCMAKE_BUILD_TYPE=Release
+            cmake --build build-android-arm64 --target tkgpu_compat --parallel 2
+            ls -lh build-android-arm64/libTKGPUCompat.so
+          else
+            echo "Android NDK not present on runner, skipping"
+          fi
 
       - name: Upload Linux Qualification Artifact
         uses: actions/upload-artifact@v4
@@ -130,3 +166,52 @@ jobs:
           name: tkgpu-linux-qualification
           path: qualification-report.json
           if-no-files-found: ignore
+
+  macos-build-and-test:
+    name: macOS ARM64 (Cocoa Retina / CoreText / pip wheel / iOS arm64 cross-compile)
+    runs-on: macos-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Configure CMake (macOS Cocoa + CoreText)
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DTKGPU_COCOA=ON \
+            -DTKGPU_NATIVE_TEXT=ON \
+            -DPython3_EXECUTABLE="$(command -v python)"
+
+      - name: Build TKGPU libraries and test targets
+        run: |
+          cmake --build build --config Release --parallel 2
+
+      - name: Run core, render, SVG/CSS, 3D, and ABI CTest suites
+        run: |
+          ctest --test-dir build -C Release --output-on-failure --timeout 120 -E "^(compat_tk|host_tkinter|display_scale|desktop_integration)$"
+          ./build/tkgpu_svg_css_tests
+          ./build/tkgpu_scene3d_tests
+          ./build/tkgpu_effects_tests
+
+      - name: Build and verify pip install tkgpu wheel (macOS arm64)
+        run: |
+          python -m pip install setuptools wheel
+          TKGPU_PREBUILT_DIR="$PWD/build" python -m pip wheel --no-build-isolation --no-deps . -w dist
+          python -m pip install --force-reinstall --no-deps dist/tkgpu-*.whl
+          python -c "import tkgpu; h = tkgpu.Host(gui=False); print('macOS wheel host OK:', h.eval('expr {21 * 2}')); h.close()"
+
+      - name: Cross-compile Apple iOS arm64 (UIKit + CoreText)
+        run: |
+          cmake -S . -B build-ios-sim \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/platform/iOS.cmake \
+            -DTKGPU_IOS_SDK=iphonesimulator \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-ios-sim --target tkgpu_compat --parallel 2
+          ls -lh build-ios-sim/libTKGPUCompat.dylib

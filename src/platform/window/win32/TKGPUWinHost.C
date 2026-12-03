@@ -10,6 +10,7 @@
 #include "../../display/TKGPUDisplayScale.H"
 #include "../../desktop/TKGPUDesktop.H"
 #include "../../enterprise/TKGPUA11y.H"
+#include "../../enterprise/TKGPUWebView.H"
 #ifdef TKGPU_D3D11_PRESENT
 #include "TKGPUD3D11Present.H"
 #endif
@@ -697,6 +698,7 @@ void tg_window_sync_child_hosts(tg_window *w) {
             ShowWindow((HWND)g->native_host,SW_HIDE);
         }
     }
+    tg_webview_sync_bounds(w->interp);
 }
 int tg_window_caption_action(tg_window *w,int action) {
     HWND hwnd=w?(HWND)w->native:NULL;

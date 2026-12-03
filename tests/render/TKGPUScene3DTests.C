@@ -85,11 +85,17 @@ int main(void) {
     CHECK(Tcl_Eval(i, "tkgpu::scene3d drone main3d 0 0.2 0 5 -3 15 1.0") == 0);
     CHECK(Tcl_Eval(i, "tkgpu::scene3d points main3d {0 0 0 1 0.5 1 -1 1.0 0.5} 2 heatmap") == 0);
     CHECK(Tcl_Eval(i, "tkgpu::scene3d shader main3d phong") == 0);
+    CHECK(Tcl_Eval(i, "tkgpu::scene3d backend main3d auto") == 0);
     CHECK(Tcl_Eval(i, "tkgpu::scene3d render main3d vp3d") == 0);
-    CHECK(Tcl_Eval(i, "tkgpu::scene3d stats main3d") == 0 && strstr(Tcl_GetStringResult(i), "rendered_tris") != NULL);
+    CHECK(Tcl_Eval(i, "tkgpu::scene3d stats main3d") == 0 && strstr(Tcl_GetStringResult(i), "rendered_tris") != NULL && strstr(Tcl_GetStringResult(i), "backend ") != NULL);
+    char backend_stats[256];
+    snprintf(backend_stats, sizeof backend_stats, "%s", Tcl_GetStringResult(i));
+    CHECK(Tcl_Eval(i, "tkgpu::scene3d backend main3d cpu") == 0);
+    CHECK(Tcl_Eval(i, "tkgpu::scene3d render main3d vp3d") == 0);
+    CHECK(Tcl_Eval(i, "tkgpu::scene3d stats main3d") == 0 && strstr(Tcl_GetStringResult(i), "backend cpu") != NULL);
     CHECK(Tcl_Eval(i, "tkgpu::scene3d destroy main3d") == 0);
 
     Tcl_DeleteInterp(i);
-    puts("3D scene, OBJ loader, shaders, and LiDAR point-cloud tests passed");
+    printf("3D scene, OBJ loader, shaders, GPU/CPU backend, and LiDAR tests passed (%s)\n", backend_stats);
     return 0;
 }

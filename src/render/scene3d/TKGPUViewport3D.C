@@ -1,4 +1,5 @@
 #include "TKGPUViewport3D.H"
+#include "../gpu/TKGPUGpu3D.H"
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
@@ -32,6 +33,10 @@ struct tg_scene3d {
     size_t point_count, point_cap;
 
     size_t rendered_tris, rendered_points;
+    tg_3d_backend_mode backend_mode;
+    tg_gpu3d *gpu;
+    int gpu_init_tried;
+    int last_used_gpu;
 };
 
 static float clampf(float v, float lo, float hi) {
@@ -108,11 +113,20 @@ tg_scene3d *tg_scene3d_create(int width, int height) {
 
 void tg_scene3d_destroy(tg_scene3d *s) {
     if(!s) return;
+    tg_gpu3d_destroy(s->gpu);
     free(s->depth);
     free(s->rgba);
     free(s->tris);
     free(s->points);
     free(s);
+}
+void tg_scene3d_set_backend(tg_scene3d *s, tg_3d_backend_mode mode) {
+    if(s) s->backend_mode = mode;
+}
+const char *tg_scene3d_active_backend(const tg_scene3d *s) {
+    if(!s) return "cpu";
+    if(s->last_used_gpu && s->gpu) return tg_gpu3d_backend_name(s->gpu);
+    return "cpu";
 }
 
 int tg_scene3d_resize(tg_scene3d *s, int width, int height) {
@@ -468,6 +482,27 @@ int tg_scene3d_render_photo(tg_scene3d *s, tg_photo *target, const tg_photo *tex
     tg_mat4 proj = tg_m4_perspective(s->fov_deg, aspect, s->znear, s->zfar);
     tg_mat4 view = tg_m4_look_at(s->eye, s->target, s->up);
     tg_mat4 vp = tg_m4_mul(proj, view);
+
+    s->last_used_gpu = 0;
+    if(s->backend_mode != TG_3D_BACKEND_CPU && s->shader != TG_SHADER_TEXTURED) {
+        if(!s->gpu && !s->gpu_init_tried) {
+            s->gpu_init_tried = 1;
+            s->gpu = tg_gpu3d_create();
+        }
+        if(s->gpu && tg_gpu3d_render(s->gpu, s->width, s->height, vp, s->eye, s->light_dir,
+                                     s->ambient, s->specular, s->bg_rgb, s->shader,
+                                     s->tris, s->tri_count, s->points, s->point_count, s->point_size,
+                                     s->rgba)) {
+            s->last_used_gpu = 1;
+            s->rendered_tris = s->tri_count;
+            s->rendered_points = s->point_count;
+            if(tg_photo_width(target) != s->width || tg_photo_height(target) != s->height) {
+                if(tg_photo_resize(target, s->width, s->height) != TG_OK) return TG_ERROR;
+            }
+            const int offs[4] = {0, 1, 2, 3};
+            return tg_photo_put_block(target, s->rgba, s->width * 4, 4, offs, 0, 0, s->width, s->height, 1);
+        }
+    }
 
     if(s->show_grid) {
         float ext = s->grid_extent;

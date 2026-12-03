@@ -570,5 +570,7 @@ const tg_linux_window_ops tg_x11_window_ops={
     x11_stack,
     x11_client_size,
     x11_window_fd,
-    x11_window_id
+    x11_window_id,
+    NULL,
+    NULL
 };

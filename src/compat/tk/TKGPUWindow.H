@@ -63,6 +63,8 @@ int tg_linux_client_size(tg_window *,int *,int *);
 int tg_linux_window_fd(const tg_window *);
 unsigned long tg_linux_window_id(const tg_window *);
 const char *tg_linux_windowing_system(const tg_window *);
+int tg_linux_clipboard_put(tg_window *,const char *);
+int tg_linux_clipboard_get(tg_window *,char *,size_t);
 int tg_window_linux_fds(int *fds,int max_fds);
 #endif
 int tg_window_apply_dpi(tg_window *,unsigned);

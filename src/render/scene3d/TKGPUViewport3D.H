@@ -63,6 +63,15 @@ int tg_scene3d_add_drone(tg_scene3d *s, tg_vec3 pos, float roll_deg, float pitch
 int tg_scene3d_load_obj(tg_scene3d *s, const char *path, uint32_t rgb, float scale);
 int tg_scene3d_add_point(tg_scene3d *s, tg_point3d pt);
 
+typedef enum {
+    TG_3D_BACKEND_AUTO = 0,
+    TG_3D_BACKEND_CPU,
+    TG_3D_BACKEND_GPU
+} tg_3d_backend_mode;
+
+void tg_scene3d_set_backend(tg_scene3d *s, tg_3d_backend_mode mode);
+const char *tg_scene3d_active_backend(const tg_scene3d *s);
+
 /* Render the scene into an RGBA byte buffer (or directly into a tg_photo).
    Optional texture photo is sampled in TG_SHADER_TEXTURED mode. */
 int tg_scene3d_render_photo(tg_scene3d *s, tg_photo *target, const tg_photo *texture);

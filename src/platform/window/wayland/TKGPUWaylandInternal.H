@@ -15,6 +15,9 @@
 #ifdef TKGPU_WL_HAVE_XDG_DECORATION
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #endif
+#ifdef TKGPU_WL_HAVE_TEXT_INPUT
+#include "text-input-unstable-v3-client-protocol.h"
+#endif
 #ifdef TKGPU_WL_HAVE_CURSOR
 #include <wayland-cursor.h>
 #endif
@@ -82,6 +85,23 @@ typedef struct tg_wl_window {
     int cursor_theme_scale;
     char cursor_name[32];
 #endif
+
+    struct wl_data_device_manager *data_mgr;
+    struct wl_data_device *data_device;
+    struct wl_data_source *data_source;
+    struct wl_data_offer *selection_offer;
+    struct wl_data_offer *dnd_offer;
+    char *clip_text;
+
+#ifdef TKGPU_WL_HAVE_TEXT_INPUT
+    struct zwp_text_input_manager_v3 *text_input_mgr;
+    struct zwp_text_input_v3 *text_input;
+    char *ime_commit;
+#endif
+
+    void *egl_state;
+    int gpu_present_enabled;
+    int csd_enabled;
 
     struct xkb_context *xkb_ctx;
     struct xkb_keymap *xkb_keymap;

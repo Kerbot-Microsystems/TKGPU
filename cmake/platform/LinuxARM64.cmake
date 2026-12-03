@@ -1,0 +1,33 @@
+# CMake cross-compilation toolchain for Linux ARM64 (aarch64)
+# Targets: Raspberry Pi 4/5 (64-bit OS), NVIDIA Jetson Orin / Xavier, ARM64 GCS stations.
+#
+# Example usage:
+#   cmake -S . -B build-arm64 \
+#     -DCMAKE_TOOLCHAIN_FILE=cmake/platform/LinuxARM64.cmake \
+#     -DTKGPU_ARM64_SYSROOT=/path/to/aarch64-sysroot \
+#     -DCMAKE_BUILD_TYPE=Release
+
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR aarch64)
+
+if(NOT DEFINED TKGPU_ARM64_PREFIX)
+  set(TKGPU_ARM64_PREFIX "aarch64-linux-gnu")
+endif()
+
+set(CMAKE_C_COMPILER "${TKGPU_ARM64_PREFIX}-gcc")
+set(CMAKE_CXX_COMPILER "${TKGPU_ARM64_PREFIX}-g++")
+set(CMAKE_AR "${TKGPU_ARM64_PREFIX}-ar" CACHE FILEPATH "Archiver")
+set(CMAKE_RANLIB "${TKGPU_ARM64_PREFIX}-ranlib" CACHE FILEPATH "Ranlib")
+
+if(DEFINED TKGPU_ARM64_SYSROOT AND EXISTS "${TKGPU_ARM64_SYSROOT}")
+  set(CMAKE_SYSROOT "${TKGPU_ARM64_SYSROOT}")
+  set(CMAKE_FIND_ROOT_PATH "${TKGPU_ARM64_SYSROOT}")
+  set(ENV{PKG_CONFIG_SYSROOT_DIR} "${TKGPU_ARM64_SYSROOT}")
+  set(ENV{PKG_CONFIG_LIBDIR}
+      "${TKGPU_ARM64_SYSROOT}/usr/lib/aarch64-linux-gnu/pkgconfig:${TKGPU_ARM64_SYSROOT}/usr/share/pkgconfig")
+endif()
+
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)

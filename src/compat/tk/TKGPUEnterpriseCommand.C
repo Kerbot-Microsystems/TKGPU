@@ -32,6 +32,14 @@ int tg_enterprise_command(Tcl_Interp *i, size_t n, char **a) {
             if(!tg_a11y_get_info(i, a[2], buf, sizeof buf)) return tg_set_result(i, "unknown widget for a11y get", TG_ERROR);
             return tg_set_result(i, buf, TG_OK);
         }
+        if(!strcmp(a[1], "tree") && (n == 2 || n == 3)) {
+            char *buf = (char *)calloc(1, 32768u);
+            if(!buf) return tg_set_result(i, "out of memory", TG_ERROR);
+            int ok = tg_a11y_dump_tree(i, n == 3 ? a[2] : ".", buf, 32768u);
+            int rc = ok ? tg_set_result(i, buf, TG_OK) : tg_set_result(i, "a11y tree failed", TG_ERROR);
+            free(buf);
+            return rc;
+        }
         if(!strcmp(a[1], "announce") && n == 3) {
             tg_window *w = Tk_MainWindow(i);
             return tg_a11y_announce(w, a[2]) ? tg_set_result(i, "", TG_OK) : tg_set_result(i, "a11y announce failed", TG_ERROR);
@@ -82,6 +90,20 @@ int tg_enterprise_command(Tcl_Interp *i, size_t n, char **a) {
         }
         if(!strcmp(a[1], "eval") && n == 4) {
             return tg_set_result(i, tg_webview_eval(i, a[2], a[3]) ? "1" : "0", TG_OK);
+        }
+        if(!strcmp(a[1], "post_message") && n == 4) {
+            return tg_webview_post_message(i, a[2], a[3]) ? tg_set_result(i, "1", TG_OK) : tg_set_result(i, "webview post_message failed", TG_ERROR);
+        }
+        if(!strcmp(a[1], "inject_message") && n == 4) {
+            return tg_webview_inject_message(i, a[2], a[3]) ? tg_set_result(i, "1", TG_OK) : tg_set_result(i, "webview inject_message failed", TG_ERROR);
+        }
+        if(!strcmp(a[1], "pop_message") && n == 3) {
+            char *buf = (char *)calloc(1, 65536u);
+            if(!buf) return tg_set_result(i, "out of memory", TG_ERROR);
+            int ok = tg_webview_pop_message(i, a[2], buf, 65536u);
+            int rc = tg_set_result(i, ok ? buf : "", TG_OK);
+            free(buf);
+            return rc;
         }
         if(!strcmp(a[1], "status") && n == 3) {
             char buf[1536];

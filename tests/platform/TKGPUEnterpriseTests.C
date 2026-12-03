@@ -23,9 +23,11 @@ int main(void) {
     char a11y_backend[64];
     snprintf(a11y_backend, sizeof a11y_backend, "%s", Tcl_GetStringResult(i));
     CHECK(Tcl_Eval(i, "button .arm -text {Arm Motors}; pack .arm") == 0);
+    CHECK(Tcl_Eval(i, "entry .wp; .wp insert 0 {48.46,35.04}; pack .wp") == 0);
     CHECK(Tcl_Eval(i, "tkgpu::a11y set_name .arm {Arm Drone Motors}") == 0);
     CHECK(Tcl_Eval(i, "tkgpu::a11y set_role .arm button") == 0);
-    CHECK(Tcl_Eval(i, "tkgpu::a11y get .arm") == 0 && strstr(Tcl_GetStringResult(i), "Arm Drone Motors") != NULL);
+    CHECK(Tcl_Eval(i, "tkgpu::a11y get .arm") == 0 && strstr(Tcl_GetStringResult(i), "Arm Drone Motors") != NULL && strstr(Tcl_GetStringResult(i), "invoke 1") != NULL);
+    CHECK(Tcl_Eval(i, "tkgpu::a11y tree") == 0 && strstr(Tcl_GetStringResult(i), ".arm") != NULL && strstr(Tcl_GetStringResult(i), ".wp") != NULL);
     CHECK(Tcl_Eval(i, "tkgpu::a11y announce {Battery low: 15 percent}") == 0);
 #if defined(_WIN32) && !defined(TKGPU_LEGACY_WINDOWS)
     CHECK(Tcl_Eval(i, "winfo id .") == 0);
@@ -56,11 +58,17 @@ int main(void) {
     CHECK(TKGPU_HostPhotoBlitNV12(host, "cam", 16, 16, y_plane, 16, uv_plane, 16) == TKGPU_HOST_OK);
     CHECK(TKGPU_HostClose(host) == TKGPU_HOST_OK);
 
-    /* 3. Modular WebView host probe, attach, navigate, status, detach. */
+    /* 3. Modular WebView host probe, attach, navigate, bidirectional JS bridge, status, detach. */
     CHECK(Tcl_Eval(i, "tkgpu::webview probe") == 0 && Tcl_GetStringResult(i)[0] != '\0');
     CHECK(Tcl_Eval(i, "frame .map; place .map -x 0 -y 0 -width 200 -height 150; update") == 0);
+    CHECK(Tcl_Eval(i, "set ::wv_msg_hit 0; bind .map <<WebMessage>> {incr ::wv_msg_hit}") == 0);
     CHECK(Tcl_Eval(i, "tkgpu::webview attach .map") == 0);
     CHECK(Tcl_Eval(i, "tkgpu::webview navigate .map https://kerbot.local/map") == 0);
+    CHECK(Tcl_Eval(i, "tkgpu::webview post_message .map {\"cmd\":\"fly_to\",\"lat\":48.46}") == 0);
+    CHECK(Tcl_Eval(i, "tkgpu::webview inject_message .map {\"evt\":\"clicked\",\"id\":7}") == 0);
+    CHECK(Tcl_Eval(i, "update") == 0);
+    CHECK(Tcl_Eval(i, "set ::wv_msg_hit") == 0 && atoi(Tcl_GetStringResult(i)) >= 1);
+    CHECK(Tcl_Eval(i, "tkgpu::webview pop_message .map") == 0 && strstr(Tcl_GetStringResult(i), "clicked") != NULL);
     CHECK(Tcl_Eval(i, "tkgpu::webview status .map") == 0 && strstr(Tcl_GetStringResult(i), "attached 1") != NULL);
     CHECK(Tcl_Eval(i, "tkgpu::webview detach .map") == 0);
 

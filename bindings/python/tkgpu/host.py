@@ -48,7 +48,7 @@ class _CallFrame:
 
 
 class Host:
-    def __init__(self, library, gui=False):
+    def __init__(self, library=None, gui=False):
         self._dll = native.load(library)
         self._owner = threading.get_ident()
         self._handle = self._dll.TKGPU_HostCreate()

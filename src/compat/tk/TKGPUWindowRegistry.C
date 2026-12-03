@@ -2,6 +2,7 @@
 #include "TKGPUHotkeys.H"
 #include "TKGPUScene3DCommand.H"
 #include "TKGPUEnterpriseCommand.H"
+#include "../../widgets/ttk/TKGPUStyleTransitions.H"
 #include "../../platform/desktop/TKGPUDesktop.H"
 #include "../events/script/TKGPUIdle.H"
 #include "../../core/TKGPUCoreInternal.H"
@@ -44,6 +45,7 @@ static void free_host(void *p) {
     tg_window *main=p;
     tg_scene3d_cleanup_interp(main->interp);
     tg_enterprise_cleanup_interp(main->interp);
+    tg_css_cleanup_interp(main->interp);
     for(;;) {
         tg_window *found=NULL;
         tg_native_guard_lock();
@@ -218,6 +220,8 @@ int tg_window_dispatch(void) {
     while(w) {
         if(w->owner==owner&&w->alive) {
             tg_native_guard_unlock();
+            uint64_t now_ms=0;
+            if(tg_clock_now(&now_ms)) (void)tg_css_tick_interp(w->interp,now_ms);
             native_handled|=tg_window_poll_native(w)!=0;
             tg_native_guard_lock();
         }

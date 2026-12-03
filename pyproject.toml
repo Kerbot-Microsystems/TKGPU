@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tkgpu"
+version = "0.40.0"
+description = "Cross-platform GPU-accelerated Tk-compatible GUI runtime with 3D/LiDAR, SVG/CSS, Wayland/Win32/Cocoa HiDPI, WebView2, and UIA/AT-SPI2"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Kerbot Microsystems" },
+]
+keywords = ["gui", "tkinter", "gpu", "d3d11", "wayland", "cocoa", "3d", "lidar", "svg"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS :: MacOS X",
+    "Programming Language :: C",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: User Interfaces",
+]
+
+[project.urls]
+Homepage = "https://github.com/Kerbot-Microsystems/TKGPU"
+Repository = "https://github.com/Kerbot-Microsystems/TKGPU"

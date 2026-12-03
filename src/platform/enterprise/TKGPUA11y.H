@@ -8,6 +8,7 @@ const char *tg_a11y_backend_name(void);
 int tg_a11y_set_name(Tcl_Interp *i, const char *widget_path, const char *name);
 int tg_a11y_set_role(Tcl_Interp *i, const char *widget_path, const char *role);
 int tg_a11y_get_info(Tcl_Interp *i, const char *widget_path, char *out, size_t cap);
+int tg_a11y_dump_tree(Tcl_Interp *i, const char *root_path, char *out, size_t cap);
 int tg_a11y_announce(tg_window *w, const char *text);
 void tg_a11y_cleanup_interp(Tcl_Interp *i);
 

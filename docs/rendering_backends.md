@@ -230,22 +230,23 @@ uint32_t tg_pixel_blend(uint32_t dst_rgb, uint32_t src_rgba) {
 
 ## 7. Platform Backend Feature Comparison
 
-| Capability | Windows Direct3D 11 | Windows GDI DIB | Linux X11 MIT-SHM | Linux X11 Standard | macOS Cocoa |
+| Capability | Windows Direct3D 11 | Windows GDI DIB | Linux Wayland (`wl_shm`) | Linux X11 MIT-SHM | macOS Cocoa |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Hardware Acceleration** | Yes (Direct3D 11) | No (CPU DIB) | Yes (Shared Mem Bus)| No (Network Socket) | CoreGraphics / Metal |
-| **Zero-Copy Presentation** | Direct Subresource | Direct DIB blit | Yes (MIT-SHM) | No | Direct Layer Blit |
-| **Damage Clipping** | Sub-rect upload | Bounded blit | Sub-rect PutImage | Sub-rect PutImage | Dirty rect draw |
-| **OS Support** | Win 7 / 8 / 10 / 11 | Win 2000 through 11 | Modern Linux/BSD | Any X11 Display | macOS 12+ (Exp.) |
-| **Display & DPI Scaling** | System DWM Virtualization | System DWM Virtualization | X11 Display Scaling (Xft.dpi)| X11 Display Scaling | Retina 2x Point Scaling |
-| **Dynamic Multi-Monitor DPI**| Planned (Roadmap) | Planned (Roadmap) | Planned (Roadmap) | Planned (Roadmap) | Planned (Roadmap) |
+| **Hardware Acceleration** | Yes (Direct3D 11) | No (CPU DIB) | Compositor SHM scanout | Yes (Shared Mem Bus) | CoreGraphics / Metal |
+| **Zero-Copy Presentation** | Direct Subresource | Direct DIB blit | Double-buffered `wl_shm` | Yes (MIT-SHM) | Direct Layer Blit |
+| **Damage Clipping** | Sub-rect upload | Bounded blit | `wl_surface_damage_buffer` | Sub-rect PutImage | Dirty rect draw |
+| **OS Support** | Win 7 / 8 / 10 / 11 | Win 95 / XP through 11 | Modern Linux (`xdg-shell`) | Any X11 Display | macOS 12+ (Exp.) |
+| **Display & DPI Scaling** | Per-Monitor DPI v2 | Per-Monitor DPI v2 / Legacy GDI | Fractional (`wp_fractional_scale_v1` + `wp_viewporter`) & Integer Scale | `XRandR` + `Xft.dpi` | Retina 2x Point Scaling |
+| **Dynamic Multi-Monitor DPI** | Yes (`WM_DPICHANGED`) | Yes (`WM_DPICHANGED`) | Yes (Output & Fractional Scale) | Yes (`RRScreenChangeNotify`) | Planned |
 | **Device Loss Recovery** | Automatic GDI switch | N/A | N/A | N/A | N/A |
 
-### 7.1 Display Resolution & DPI Scaling Status
+### 7.1 Display Resolution & DPI Scaling Architecture
 
-TKGPU currently implements a deterministic 96 DPI logical coordinate baseline:
-- **Windows (Win32 & D3D11):** Renders to viewport at 96 DPI coordinates. On high-DPI displays (125%, 150%, 200%), Windows Desktop Window Manager (DWM) applies DPI virtualization scaling. Native per-monitor dynamic rescale handling (`WM_DPICHANGED`, `GetDpiForWindow`) is an active milestone on the roadmap, but is not currently wired in `TKGPUWinHost.C`.
-- **Linux / POSIX (X11):** Inherits the X display root geometry and scales font rendering via FreeType/Pango if `TKGPU_NATIVE_TEXT=1` is active. Dynamic multi-monitor per-output DPI tracking via XRandR extension events is planned for a future ABI revision.
-- **Verification Note:** Applications targeting high-DPI environments should utilize OS display scaling settings or supply appropriate application-level manifest definitions (`<dpiAware>`) rather than relying on internal runtime per-monitor rescaling.
+TKGPU provides modular per-window DPI management (`src/platform/display/TKGPUDisplayScale.C`) across all native window backends:
+- **Windows (`src/platform/window/win32/TKGPUWinDpi.C`):** Runtime-resolves `SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)`, `GetDpiForWindow`, `AdjustWindowRectExForDpi`, and `GetSystemMetricsForDpi` without adding static imports (preserving Windows 95/98/XP/ReactOS compatibility). Handles `WM_DPICHANGED` dynamically, rescales window geometry and icons, isolates native Uniscribe glyph caches per DPI, and emits `<<DPIChanged>>`.
+- **Linux Wayland (`src/platform/window/wayland/`):** Native `xdg-shell` + double-buffered `wl_shm` + `xkbcommon` backend with automatic Wayland -> X11 runtime dispatch (`src/platform/window/linux/TKGPULinuxHost.C`). Renders crisp 1:1 physical pixel buffers using `wp_fractional_scale_v1` + `wp_viewporter` (for 125%/150%/175% fractional scales) or `wl_surface_set_buffer_scale` (for 2x/3x integer scales), updating `tkgpu::dpi` and emitting `<<DPIChanged>>` when windows move across outputs.
+- **Linux X11 (`src/platform/window/x11/TKGPUX11Dpi.C`):** Tracks per-monitor DPI via `XRandR` (`RRScreenChangeNotify` + output physical metrics) alongside `Xft.dpi` and desktop scale environment variables.
+- **Scripting API:** Supports standard `tk scaling`, `winfo fpixels`, `winfo pixels`, `winfo screenmmwidth`/`screenmmheight`, `<<DPIChanged>>`, plus `tkgpu::dpi`, `tkgpu::scale`, `tkgpu::window_backend`, and `tkgpu::dpi_awareness`.
 
 ---
 
@@ -255,6 +256,9 @@ TKGPU currently implements a deterministic 96 DPI logical coordinate baseline:
 | :--- | :--- | :--- | :--- |
 | `TG_MAX_PAINT_THREADS` | Integer ($1 \dots 64$) | Logical Cores | Configures worker threads in parallel software rasterizer. |
 | `TKGPU_NATIVE_TEXT` | `0` or `1` | `1` | Enables Uniscribe (Windows) or Pango/Cairo (Linux) text shaping. |
+| `TKGPU_WINDOW_BACKEND` | `auto`, `wayland`, `x11` | `auto` | Selects Linux windowing backend (`auto` prefers native Wayland when `WAYLAND_DISPLAY` is set, falling back to X11). |
+| `TKGPU_DPI_AWARENESS` | `auto`, `system`, `0` | `auto` | Controls Windows process DPI awareness (`auto` enables Per-Monitor DPI v2; `0` opts out to OS DWM virtualization). |
+| `TKGPU_DPI` | Integer ($48 \dots 768$) | *(auto)* | Overrides automatic X11 DPI detection on Linux. |
 | `TKGPU_SHM_FORCE_DISABLE` | `0` or `1` | `0` | Forces Linux X11 backend to use standard `XPutImage` instead of MIT-SHM. |
 | `TKGPU_DAMAGE_DEBUG` | `0` or `1` | `0` | Outlines redrawn dirty rectangles with colored borders for visual debugging. |
 | `TKGPU_LEGACY_FONT_PACK` | Path to `.tgf` file | *(none)* | Path to offline Unicode indexed glyph pack. |

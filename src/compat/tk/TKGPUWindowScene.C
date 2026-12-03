@@ -1,9 +1,28 @@
 #include "TKGPUWindow.H"
 #include "../../widgets/TKGPUWidgetInternal.H"
 #include "../../render/parallel/TKGPUWorker.H"
+#include "../../platform/display/TKGPUDisplayScale.H"
+int tg_window_apply_dpi(tg_window *w,unsigned dpi) {
+    if(!w) return 0;
+    unsigned clamped=tg_dpi_clamp(dpi);
+    unsigned previous=w->dpi?w->dpi:TG_DPI_DEFAULT;
+    w->dpi=clamped;
+    tg_text_set_active_dpi(clamped);
+    if(clamped==previous) return 0;
+    w->dirty=1; w->layout_dirty=1;
+    if(w->interp) {
+        tg_ui *u=tg_interp_ui(w->interp);
+        if(u) {
+            tg_ui_refresh_requests(u);
+            (void)tg_ui_post(u,(tg_event){tg_virtual_event("DPIChanged"),w->root,(int)clamped,(int)previous,0});
+        }
+    }
+    return 1;
+}
 int tg_window_select(tg_window *w,int width,int height) {
     tg_ui *u=tg_interp_ui(w->interp);
     if(!u||!tg_ui_get(u,w->root)) return 0;
+    tg_text_set_active_dpi(w->dpi?w->dpi:TG_DPI_DEFAULT);
     u->view_root=w->root;
     /* Each native toplevel retains its own subtree geometry. Selecting a
        different host for drawing/hit-testing is not a layout mutation. */
@@ -52,6 +71,7 @@ int tg_window_refresh(tg_window *w,int width,int height) {
     if(!w->dirty) return ready;
     tg_ui *u=tg_interp_ui(w->interp);
     if(!tg_window_select(w,width,height)) return ready;
+    tg_text_set_active_dpi(w->dpi?w->dpi:TG_DPI_DEFAULT);
     if((tg_canvas_width(w->canvas)!=width||tg_canvas_height(w->canvas)!=height)&&
        tg_canvas_resize(w->canvas,width,height)!=TG_OK) return ready;
     /* Paint directly in parallel across worker threads without deep-cloning

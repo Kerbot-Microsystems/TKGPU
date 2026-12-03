@@ -4,6 +4,7 @@
 #include "../../core/TKGPUCoreInternal.H"
 #include "../../platform/threads/TKGPUThreadNative.H"
 #include "../../platform/time/TKGPUClock.H"
+#include "../../platform/display/TKGPUDisplayScale.H"
 #include <stdlib.h>
 #include <limits.h>
 #include <string.h>
@@ -69,11 +70,11 @@ static void layout_idle(void *p) {
 #ifdef _WIN32
         RECT client;
         if(GetClientRect((HWND)w->native,&client)) { width=client.right; height=client.bottom; }
-#elif defined(TKGPU_X11_HOST)
+#elif defined(TKGPU_LINUX_HOST)
         /* The window manager may resize/clamp the requested geometry. Layout
            and presentation must use the same live client size, or each idle
            invalidation flips child geometry back and starts a redraw loop. */
-        (void)tg_x11_client_size(w,&width,&height);
+        (void)tg_linux_client_size(w,&width,&height);
 #endif
         if(width>0&&height>0) tg_window_select(w,width,height);
 #ifdef _WIN32
@@ -104,7 +105,7 @@ int Tk_Init(Tcl_Interp *i) {
     if(Tcl_Init(i)!=TG_OK) return TG_ERROR;
     tg_window *w=calloc(1,sizeof *w);
     if(!w) return tg_set_result(i,"cannot allocate window",TG_ERROR);
-    w->alpha=1.0; w->root=1; tg_interp_ui(i)->view_root=1; tg_interp_ui(i)->native_toplevels=1;
+    w->alpha=1.0; w->dpi=TG_DPI_DEFAULT; w->root=1; tg_interp_ui(i)->view_root=1; tg_interp_ui(i)->native_toplevels=1;
     w->interp=i; w->owner=self(); w->canvas=tg_canvas_create(640,480);
     strcpy(w->title,"tk"); w->requested_width=640; w->requested_height=480;
     w->min_width=w->min_height=1; w->max_width=w->max_height=16384; w->resize_x=w->resize_y=1;
@@ -133,7 +134,7 @@ tg_window *tg_window_for_widget(Tcl_Interp *i,const char *path) {
     for(tg_window *w=windows;w;w=w->next) if(w->interp==i&&w->root==g->id&&w->owner==self()) return w->alive?w:NULL;
     if(g->id==1) return NULL;
     tg_window *w=calloc(1,sizeof *w); if(!w) return NULL;
-    w->alpha=1.0; w->root=g->id; w->interp=i; w->owner=self(); w->canvas=tg_canvas_create(640,480);
+    w->alpha=1.0; w->dpi=TG_DPI_DEFAULT; w->root=g->id; w->interp=i; w->owner=self(); w->canvas=tg_canvas_create(640,480);
     w->requested_width=640; w->requested_height=480; w->min_width=w->min_height=1;
     w->max_width=w->max_height=16384; w->resize_x=w->resize_y=1;
     strcpy(w->title,"TKGPU");
@@ -234,16 +235,20 @@ int tg_window_dispatch(void) {
     }
     tg_native_guard_unlock(); return native_handled;
 }
-#ifdef TKGPU_X11_HOST
-int tg_window_x11_fds(int *fds,int max_fds) {
+#ifdef TKGPU_LINUX_HOST
+int tg_window_linux_fds(int *fds,int max_fds) {
     if(!fds||max_fds<=0) return 0;
     Tcl_ThreadId owner=self();
     int count=0;
     tg_native_guard_lock();
     for(tg_window *w=windows;w&&count<max_fds;w=w->next) {
         if(w->owner==owner&&w->alive) {
-            int fd=tg_x11_window_fd(w);
-            if(fd>=0) fds[count++]=fd;
+            int fd=tg_linux_window_fd(w);
+            if(fd>=0) {
+                int dup=0;
+                for(int k=0;k<count;k++) if(fds[k]==fd) { dup=1; break; }
+                if(!dup) fds[count++]=fd;
+            }
         }
     }
     tg_native_guard_unlock();

@@ -21,3 +21,5 @@ int tg_window_override(tg_window *w,int enabled) { (void)w;(void)enabled;return 
 int tg_window_custom_caption(tg_window *w,int enabled) { (void)w;(void)enabled;return 0; }
 int tg_window_caption_action(tg_window *w,int action) { (void)w;(void)action;return 0; }
 int tg_window_caption_state(tg_window *w) { (void)w;return 0; }
+const char *tg_window_backend_name(const tg_window *w) { (void)w; return "none"; }
+const char *tg_window_dpi_awareness_name(void) { return "none"; }

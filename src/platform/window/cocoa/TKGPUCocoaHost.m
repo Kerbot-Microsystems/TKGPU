@@ -477,3 +477,5 @@ int tg_cocoa_clipboard_get(char *text,size_t capacity) {
         memcpy(text,p,n+1); return n!=0;
     }
 }
+const char *tg_window_backend_name(const tg_window *w) { (void)w; return "cocoa"; }
+const char *tg_window_dpi_awareness_name(void) { return "retina-point-scaling"; }

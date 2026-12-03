@@ -5,7 +5,7 @@
 #include "../tk/TKGPUWindow.H"
 #include "../../platform/time/TKGPUClock.H"
 #include "TKGPUEventSource.H"
-#ifdef TKGPU_X11_HOST
+#ifdef TKGPU_LINUX_HOST
 #include <poll.h>
 #endif
 /* Posted events, timers, file/window readiness and idle callbacks. */
@@ -68,10 +68,10 @@ int tg_do_one_event(int flags,int queued_flags) {
         tg_native_mutex_lock(s->mailbox);
         if(s->generation!=generation) { tg_native_mutex_unlock(s->mailbox); continue; }
         if(s->alerted) { s->alerted=0; tg_native_mutex_unlock(s->mailbox); return 0; }
-#ifdef TKGPU_X11_HOST
+#ifdef TKGPU_LINUX_HOST
         if((categories&TKGPU_WINDOW_EVENTS)&&wait!=0) {
             tg_native_mutex_unlock(s->mailbox);
-            int fds[32],nfds=tg_window_x11_fds(fds,32);
+            int fds[32],nfds=tg_window_linux_fds(fds,32);
             if(nfds>0) {
                 struct pollfd pfds[32];
                 for(int k=0;k<nfds;k++) { pfds[k].fd=fds[k]; pfds[k].events=POLLIN; pfds[k].revents=0; }

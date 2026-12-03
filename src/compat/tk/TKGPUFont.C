@@ -7,6 +7,7 @@
 #include <errno.h>
 #include "TKGPUText.H"
 #include "../../widgets/TKGPUWidgetInternal.H"
+#include "../../platform/display/TKGPUDisplayScale.H"
 #if defined(_WIN32) && (!defined(TKGPU_LEGACY_WINDOWS) || defined(TKGPU_WINDOWS_XP))
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -51,7 +52,8 @@ static int stock_description(const char *spec,LOGFONTW *lf) {
     if(!strcmp(spec,"TkHeadingFont")) lf->lfWeight=FW_BOLD;
     return 1;
 }
-static HFONT resolve_font(HDC dc,const char *spec) {
+static HFONT resolve_font(HDC dc,unsigned dpi,const char *spec) {
+    (void)dc;
     LOGFONTW lf={0};
     if(stock_description(spec,&lf)) return CreateFontIndirectW(&lf);
     const char *p=spec; char family[LF_FACESIZE*4],size[32],style[64];
@@ -59,7 +61,8 @@ static HFONT resolve_font(HDC dc,const char *spec) {
        tg_list_next(&p,size,sizeof size)!=1||!to_wide(family,lf.lfFaceName,LF_FACESIZE)) return NULL;
     char *end; errno=0; long points=strtol(size,&end,10);
     if(errno||end==size||*end||!points||points>256||points< -256) return NULL;
-    lf.lfHeight=points<0?(LONG)points:-MulDiv((int)points,GetDeviceCaps(dc,LOGPIXELSY),72);
+    int effective_dpi=(int)tg_dpi_clamp(dpi);
+    lf.lfHeight=points<0?(LONG)points:-MulDiv((int)points,effective_dpi,72);
     lf.lfWeight=FW_NORMAL; lf.lfCharSet=DEFAULT_CHARSET;
     int rc;
     while((rc=tg_list_next(&p,style,sizeof style))>0) {
@@ -103,7 +106,8 @@ static int native_font(Tcl_Interp *i,tg_window *w,size_t n,char **a) {
     if(n<3||(strcmp(a[1],"measure")&&strcmp(a[1],"metrics")&&strcmp(a[1],"actual"))) {
         ReleaseDC(hwnd,dc); return tg_set_result(i,"unsupported font subcommand",TG_ERROR);
     }
-    HFONT font=resolve_font(dc,a[2]);
+    unsigned dpi=tg_dpi_clamp(w->dpi);
+    HFONT font=resolve_font(dc,dpi,a[2]);
     if(!font) { ReleaseDC(hwnd,dc); return tg_set_result(i,"unsupported font description",TG_ERROR); }
     HGDIOBJ old=SelectObject(dc,font);
     if(!old||old==HGDI_ERROR) { DeleteObject(font); ReleaseDC(hwnd,dc); return tg_set_result(i,"cannot select font",TG_ERROR); }
@@ -129,7 +133,7 @@ static int native_font(Tcl_Interp *i,tg_window *w,size_t n,char **a) {
             else if(!strcmp(a[3],"-underline")) rc=tg_set_result(i,m.tmUnderlined?"1":"0",TG_OK);
             else if(!strcmp(a[3],"-overstrike")) rc=tg_set_result(i,m.tmStruckOut?"1":"0",TG_OK);
             else if(!strcmp(a[3],"-size")) {
-                char b[32]; snprintf(b,sizeof b,"%d",MulDiv(m.tmHeight-m.tmInternalLeading,72,GetDeviceCaps(dc,LOGPIXELSY)));
+                char b[32]; snprintf(b,sizeof b,"%d",MulDiv(m.tmHeight-m.tmInternalLeading,72,(int)dpi));
                 rc=tg_set_result(i,b,TG_OK);
             }
         }
@@ -316,35 +320,43 @@ int tg_font_command(Tcl_Interp *i,size_t n,char **a) {
     named_font f=defaults(),*named=find_font(r,a[2]);
     if(named) f=*named;
     else if(!parse_spec(a[2],&f)) return font_error(i);
-    /* Tkinter optional displayof argument: the single root is the only native
-       display context supported; validate the requested widget exists. */
+    /* Optional -displayof selects the owning toplevel window's live DPI. */
+    tg_window *display_w=w;
     char *args[6]; size_t used=0;
     for(size_t k=0;k<n;k++) {
         if(k>=3&&!strcmp(a[k],"-displayof")) {
             if(k+1>=n||!tg_ui_find(tg_interp_ui(i),a[++k])) return font_error(i);
+            tg_window *candidate=tg_window_for_widget(i,a[k]);
+            if(candidate) display_w=candidate;
             continue;
         }
         if(used==6) return font_error(i);
         args[used++]=a[k];
     }
     n=used;
+    tg_text_set_active_dpi(display_w->dpi?display_w->dpi:TG_DPI_DEFAULT);
     if(!strcmp(a[1],"actual")&&(n==3||n==4)) {
 #if defined(_WIN32) && (!defined(TKGPU_LEGACY_WINDOWS) || defined(TKGPU_WINDOWS_XP))
         if(n==4) {
             char spec[256]; if(!font_spec(&f,spec,sizeof spec)) return font_error(i);
-            args[2]=spec; return native_font(i,w,n,args);
+            args[2]=spec; return native_font(i,display_w,n,args);
         }
 #endif
         return font_values(i,&f,n==4?args[3]:NULL);
     }
 #if defined(_WIN32) && (!defined(TKGPU_LEGACY_WINDOWS) || defined(TKGPU_WINDOWS_XP))
     char spec[256]; if(!font_spec(&f,spec,sizeof spec)) return font_error(i);
-    args[2]=spec; return native_font(i,w,n,args);
+    args[2]=spec; return native_font(i,display_w,n,args);
 #else
     int scale=((f.size<0?-f.size:f.size)+4)/8; if(scale<1) scale=1; if(scale>16) scale=16;
     char b[128];
     if(!strcmp(a[1],"measure")&&n==4) {
         int width,height;
+        char spec[256];
+        if(tg_text_native_enabled()&&font_spec(&f,spec,sizeof spec)&&
+           tg_text_font_measure(args[3],spec,&width,&height)==TG_OK) {
+            snprintf(b,sizeof b,"%d",width); return tg_set_result(i,b,TG_OK);
+        }
         if(tg_text_measure(args[3],scale,&width,&height)!=TG_OK) return font_error(i);
         snprintf(b,sizeof b,"%d",width); return tg_set_result(i,b,TG_OK);
     }

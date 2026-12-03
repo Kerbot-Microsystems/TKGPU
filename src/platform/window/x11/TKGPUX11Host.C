@@ -1,4 +1,7 @@
 #include "../../../compat/tk/TKGPUWindow.H"
+#include "../linux/TKGPULinuxBackend.H"
+#include "TKGPUX11Dpi.H"
+#include "../../display/TKGPUDisplayScale.H"
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
@@ -14,12 +17,21 @@
 #include <stdio.h>
 typedef struct {
     Display *display; Window window; Atom close;
-    int width,height,exposed,grip,grip_x,grip_y,grip_w,grip_h;
+    int width,height,root_x,root_y,exposed,grip,grip_x,grip_y,grip_w,grip_h;
     tg_x11_presenter presenter; Pixmap frame; int frame_width,frame_height;
+    tg_x11_dpi_state dpi_state;
     XIM im; XIC ic; Cursor cursors[XC_num_glyphs]; unsigned cursor_shape;
     int pointer_x,pointer_y,pointer_valid,focus_pending,force_frame;
     uint64_t last_frame_ms,resize_until_ms,resize_batch_ms,geometry_ready_ms;
 } native;
+static void update_x11_dpi(tg_window *w,native *n) {
+    if(!w||!n||!n->display||!n->window||w->dpi_override) return;
+    int rx=n->root_x,ry=n->root_y; Window child=None;
+    (void)XTranslateCoordinates(n->display,n->window,DefaultRootWindow(n->display),0,0,&rx,&ry,&child);
+    n->root_x=rx; n->root_y=ry;
+    unsigned next_dpi=tg_x11_dpi_for_window(n->display,DefaultRootWindow(n->display),&n->dpi_state,rx,ry,n->width,n->height);
+    if(next_dpi!=w->dpi) (void)tg_window_apply_dpi(w,next_dpi);
+}
 static void update_cursor(tg_window *w,native *n) {
     if(!n->pointer_valid) return;
     tg_ui *u=tg_interp_ui(w->interp);
@@ -146,7 +158,7 @@ static int paint(tg_window *w,native *n,int content_changed) {
     }
     XFlush(n->display); return 1;
 }
-int tg_window_open(tg_window *w) {
+static int x11_open(tg_window *w) {
     native *n=calloc(1,sizeof *n); if(!n) return 0;
     n->display=XOpenDisplay(NULL);
     if(!n->display) { free(n); return 0; }
@@ -156,6 +168,7 @@ int tg_window_open(tg_window *w) {
     n->width=640; n->height=480;
     n->window=XCreateSimpleWindow(n->display,RootWindow(n->display,screen),0,0,640,480,0,0,0);
     if(!n->window) { XCloseDisplay(n->display); free(n); return 0; }
+    tg_x11_dpi_init(n->display,RootWindow(n->display,screen),&n->dpi_state);
     /* ForgetGravity clears the entire client surface on every WM resize,
        flashing the background before the next complete frame arrives. */
     XSetWindowAttributes attributes={0}; attributes.bit_gravity=NorthWestGravity;
@@ -183,9 +196,12 @@ int tg_window_open(tg_window *w) {
             }
         }
     }
-    w->map_pending=1; XFlush(n->display); w->native=n; return 1;
+    w->map_pending=1; XFlush(n->display); w->native=n;
+    w->dpi=tg_x11_dpi_for_window(n->display,RootWindow(n->display,screen),&n->dpi_state,0,0,n->width,n->height);
+    tg_text_set_active_dpi(w->dpi);
+    return 1;
 }
-void tg_window_close_native(tg_window *w) {
+static void x11_close_native(tg_window *w) {
     native *n=w->native;
     if(n&&n->ic) { XDestroyIC(n->ic); n->ic=NULL; }
     if(n&&n->im) { XCloseIM(n->im); n->im=NULL; }
@@ -195,9 +211,9 @@ void tg_window_close_native(tg_window *w) {
     if(n) tg_x11_presenter_destroy(&n->presenter,n->display);
     w->alive=0;
 }
-void tg_window_free_native(tg_window *w) {
+static void x11_free_native(tg_window *w) {
     native *n=w->native; if(!n) return;
-    tg_window_close_native(w); tg_x11_presenter_destroy(&n->presenter,n->display);
+    x11_close_native(w); tg_x11_presenter_destroy(&n->presenter,n->display);
     XCloseDisplay(n->display); free(n); w->native=NULL;
 }
 static void flush_motion(tg_window *w,native *n,int *has_motion,int mx,int my,int mx_root,int my_root,unsigned mstate) {
@@ -217,7 +233,7 @@ static void flush_motion(tg_window *w,native *n,int *has_motion,int mx,int my,in
     }
     update_cursor(w,n);
 }
-int tg_window_poll_native(tg_window *w) {
+static int x11_poll_native(tg_window *w) {
     native *n=w->native; if(!n||!n->window) return 0;
     uint64_t now=0; (void)tg_clock_now(&now);
     /* Coalesce pending ConfigureNotify before painting so we never present
@@ -277,12 +293,17 @@ int tg_window_poll_native(tg_window *w) {
             if(n->presenter.in_flight>0) n->presenter.in_flight--;
             continue;
         }
+        if(n->dpi_state.randr_available&&e.type==n->dpi_state.randr_event_base) {
+            update_x11_dpi(w,n);
+            continue;
+        }
         events++;
         if(n->ic&&XFilterEvent(&e,None)) continue;
         switch(e.type) {
         case ConfigureNotify:
             n->width=e.xconfigure.width; n->height=e.xconfigure.height;
             configured=1;
+            update_x11_dpi(w,n);
             break;
         case FocusIn:
             if(n->ic) XSetICFocus(n->ic);
@@ -388,7 +409,7 @@ int tg_window_poll_native(tg_window *w) {
     return events>0||painted;
 }
 
-int tg_window_set_title(tg_window *w,const char *title) {
+static int x11_set_title(tg_window *w,const char *title) {
     native *n=w->native; if(!n||!n->window) return 0;
     XStoreName(n->display,n->window,title);
     Atom property=XInternAtom(n->display,"_NET_WM_NAME",False);
@@ -397,17 +418,17 @@ int tg_window_set_title(tg_window *w,const char *title) {
                     (const unsigned char *)title,(int)strlen(title));
     XFlush(n->display); return 1;
 }
-int tg_window_set_size(tg_window *w,int width,int height) {
+static int x11_set_size(tg_window *w,int width,int height) {
     native *n=w->native; if(!n||!n->window) return 0;
     XResizeWindow(n->display,n->window,(unsigned)width,(unsigned)height);
     n->width=width; n->height=height; n->force_frame=1;
     XFlush(n->display); return 1;
 }
-int tg_x11_client_size(tg_window *w,int *width,int *height) {
+static int x11_client_size(tg_window *w,int *width,int *height) {
     native *n=w?w->native:NULL; if(!n||!n->window) return 0;
     *width=n->width; *height=n->height; return 1;
 }
-int tg_window_set_visible(tg_window *w,int visible) {
+static int x11_set_visible(tg_window *w,int visible) {
     native *n=w->native; if(!n||!n->window) return 0;
     if(visible) {
         XWindowAttributes attributes;
@@ -422,26 +443,28 @@ int tg_window_set_visible(tg_window *w,int visible) {
     XFlush(n->display); return 1;
 }
 
-int tg_window_origin(tg_window *w,int *x,int *y) {
+static int x11_origin(tg_window *w,int *x,int *y) {
     native *n=w?w->native:NULL; Window child;
     if(!n||!n->window) return 0;
     return XTranslateCoordinates(n->display,n->window,DefaultRootWindow(n->display),0,0,x,y,&child)!=0;
 }
-int tg_window_screen(tg_window *w,int *width,int *height) {
+static int x11_screen(tg_window *w,int *width,int *height) {
     native *n=w->native; if(!n||!n->window) return 0;
     int screen=DefaultScreen(n->display);
     *width=DisplayWidth(n->display,screen); *height=DisplayHeight(n->display,screen);
     return *width>0&&*height>0;
 }
-int tg_window_set_geometry(tg_window *w,int width,int height,int pos,int x,int y,int nx,int ny) {
-    if(!pos) return tg_window_set_size(w,width,height);
+static int x11_set_geometry(tg_window *w,int width,int height,int pos,int x,int y,int nx,int ny) {
+    if(!pos) return x11_set_size(w,width,height);
     native *n=w->native; int sw,sh;
-    if(!n||!n->window||!tg_window_screen(w,&sw,&sh)) return 0;
+    if(!n||!n->window||!x11_screen(w,&sw,&sh)) return 0;
     XMoveResizeWindow(n->display,n->window,nx?sw-width-x:x,ny?sh-height-y:y,(unsigned)width,(unsigned)height);
     n->width=width; n->height=height; n->force_frame=1;
-    XFlush(n->display); return 1;
+    XFlush(n->display);
+    update_x11_dpi(w,n);
+    return 1;
 }
-int tg_window_limits(tg_window *w) {
+static int x11_limits(tg_window *w) {
     native *n=w->native; if(!n||!n->window) return 0;
     XSizeHints hints={0}; long supplied=0;
     (void)XGetWMNormalHints(n->display,n->window,&hints,&supplied);
@@ -453,14 +476,14 @@ int tg_window_limits(tg_window *w) {
     XSetWMNormalHints(n->display,n->window,&hints); XFlush(n->display); return 1;
 }
 
-int tg_window_override(tg_window *w,int enabled) {
+static int x11_override(tg_window *w,int enabled) {
     native *n=w?w->native:NULL;
     if(!n||!n->window) return 0;
     if(w->override_redirect==enabled) return 1;
     XWindowAttributes current;
     if(!XGetWindowAttributes(n->display,n->window,&current)) return 0;
     int x=0,y=0;
-    if(!tg_window_origin(w,&x,&y)) return 0;
+    if(!x11_origin(w,&x,&y)) return 0;
     int mapped=current.map_state!=IsUnmapped;
     if(mapped) XUnmapWindow(n->display,n->window);
     XSetWindowAttributes attrs={0}; attrs.override_redirect=enabled?True:False;
@@ -476,20 +499,20 @@ int tg_window_override(tg_window *w,int enabled) {
     return 1;
 }
 /* The application's platform policy retains the system titlebar here. */
-int tg_window_custom_caption(tg_window *w,int enabled) { (void)w;(void)enabled;return 0; }
-int tg_window_caption_action(tg_window *w,int action) { (void)w;(void)action;return 0; }
-int tg_window_caption_state(tg_window *w) { (void)w;return 0; }
+static int x11_custom_caption(tg_window *w,int enabled) { (void)w;(void)enabled;return 0; }
+static int x11_caption_action(tg_window *w,int action) { (void)w;(void)action;return 0; }
+static int x11_caption_state(tg_window *w) { (void)w;return 0; }
 
 /* EWMH opacity is interpreted by the compositor; an absent compositor keeps
    the window opaque without making an otherwise valid wm command fail. */
-int tg_x11_alpha(tg_window *w,double alpha) {
+static int x11_alpha(tg_window *w,double alpha) {
     native *n=w?w->native:NULL; if(!n||!n->window) return 0;
     Atom property=XInternAtom(n->display,"_NET_WM_WINDOW_OPACITY",False);
     unsigned long value=(unsigned long)(alpha*4294967295.0);
     XChangeProperty(n->display,n->window,property,XA_CARDINAL,32,PropModeReplace,(unsigned char *)&value,1);
     XFlush(n->display); return 1;
 }
-int tg_x11_topmost(tg_window *w,int enabled) {
+static int x11_topmost(tg_window *w,int enabled) {
     native *n=w?w->native:NULL; if(!n||!n->window) return 0;
     XEvent event={0}; event.xclient.type=ClientMessage;
     event.xclient.window=n->window; event.xclient.format=32;
@@ -500,7 +523,7 @@ int tg_x11_topmost(tg_window *w,int enabled) {
     XSendEvent(n->display,DefaultRootWindow(n->display),False,SubstructureRedirectMask|SubstructureNotifyMask,&event);
     XFlush(n->display); return 1;
 }
-int tg_x11_focus(tg_window *w) {
+static int x11_focus(tg_window *w) {
     native *n=w?w->native:NULL; if(!n||!n->window) return 0;
     if(w->withdrawn) return 1;
     if(w->map_pending) { n->focus_pending=1; return 1; }
@@ -509,16 +532,43 @@ int tg_x11_focus(tg_window *w) {
     if(attributes.map_state==IsViewable) XSetInputFocus(n->display,n->window,RevertToParent,CurrentTime);
     XFlush(n->display); return 1;
 }
-int tg_x11_window_fd(const tg_window *w) {
+static int x11_window_fd(const tg_window *w) {
     const native *n=w?w->native:NULL;
     return (n&&n->display)?ConnectionNumber(n->display):-1;
 }
-unsigned long tg_x11_window_id(const tg_window *w) {
+static unsigned long x11_window_id(const tg_window *w) {
     const native *n=w?w->native:NULL;
     return n?(unsigned long)n->window:0;
 }
-int tg_x11_stack(tg_window *w,int raised) {
+static int x11_stack(tg_window *w,int raised) {
     native *n=w?w->native:NULL; if(!n||!n->window) return 0;
     if(raised) XRaiseWindow(n->display,n->window); else XLowerWindow(n->display,n->window);
     XFlush(n->display); return 1;
 }
+
+const tg_linux_window_ops tg_x11_window_ops={
+    "x11",
+    "x11",
+    x11_open,
+    x11_close_native,
+    x11_free_native,
+    x11_poll_native,
+    x11_set_title,
+    x11_set_size,
+    x11_set_geometry,
+    x11_limits,
+    x11_screen,
+    x11_origin,
+    x11_set_visible,
+    x11_override,
+    x11_custom_caption,
+    x11_caption_action,
+    x11_caption_state,
+    x11_alpha,
+    x11_topmost,
+    x11_focus,
+    x11_stack,
+    x11_client_size,
+    x11_window_fd,
+    x11_window_id
+};

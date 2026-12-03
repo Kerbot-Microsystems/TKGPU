@@ -2,6 +2,7 @@
 #include "TKGPUHotkeys.H"
 #include "TKGPUText.H"
 #include "../../core/TKGPUCoreInternal.H"
+#include "../../platform/display/TKGPUDisplayScale.H"
 #include <stdio.h>
 #include <inttypes.h>
 #include <string.h>
@@ -121,6 +122,31 @@ int tg_window_command(Tcl_Interp *i,size_t n,char **a) {
         if(n!=1||!w) return error(i);
         return tg_set_result(i,w->gpu_present_active?"d3d11-hardware":"cpu",TG_OK);
     }
+    if(!strcmp(a[0],"tkgpu::window_backend")) {
+        tg_window *w=Tk_MainWindow(i);
+        if(n==2&&a[1][0]=='.') w=tg_window_for_widget(i,a[1]);
+        else if(n!=1) return error(i);
+        if(!w) return error(i);
+        return tg_set_result(i,tg_window_backend_name(w),TG_OK);
+    }
+    if(!strcmp(a[0],"tkgpu::dpi_awareness")) {
+        if(n!=1) return error(i);
+        return tg_set_result(i,tg_window_dpi_awareness_name(),TG_OK);
+    }
+    if(!strcmp(a[0],"tkgpu::dpi")||!strcmp(a[0],"tkgpu::scale")) {
+        tg_window *w=Tk_MainWindow(i);
+        if(n==2&&a[1][0]=='.') w=tg_window_for_widget(i,a[1]);
+        else if(n!=1) return error(i);
+        if(!w) return error(i);
+        unsigned dpi=tg_dpi_clamp(w->dpi);
+        char b[64];
+        if(!strcmp(a[0],"tkgpu::dpi")) {
+            snprintf(b,sizeof b,"%u",dpi);
+            return tg_set_result_kind(i,b,TG_RESULT_INTEGER);
+        }
+        snprintf(b,sizeof b,"%.9g",tg_dpi_to_scale(dpi));
+        return tg_set_result_kind(i,b,TG_RESULT_DOUBLE);
+    }
     int hotkey_cmd=tg_hotkey_command(i,n,a); if(hotkey_cmd>=0) return hotkey_cmd;
     int clipboard=tg_clipboard_command(i,n,a); if(clipboard>=0) return clipboard;
     int font=tg_font_command(i,n,a);
@@ -154,15 +180,40 @@ int tg_window_command(Tcl_Interp *i,size_t n,char **a) {
     }
     int dialog=tg_dialog_command(i,n,a);
     if(dialog>=0) return dialog;
-    if(n==2&&!strcmp(a[0],"tk")&&!strcmp(a[1],"windowingsystem")) {
-        if(!Tk_MainWindow(i)) return error(i);
+    if(!strcmp(a[0],"tk")&&n>=2&&!strcmp(a[1],"windowingsystem")&&n==2) {
+        tg_window *w=Tk_MainWindow(i);
+        if(!w) return error(i);
 #ifdef _WIN32
         return tg_set_result(i,"win32",TG_OK);
 #elif defined(TKGPU_COCOA)
         return tg_set_result(i,"aqua",TG_OK);
+#elif defined(TKGPU_LINUX_HOST)
+        return tg_set_result(i,tg_linux_windowing_system(w),TG_OK);
 #else
         return tg_set_result(i,"x11",TG_OK);
 #endif
+    }
+    if(!strcmp(a[0],"tk")&&n>=2&&!strcmp(a[1],"scaling")) {
+        tg_window *w=Tk_MainWindow(i);
+        size_t idx=2;
+        if(idx+1<n&&!strcmp(a[idx],"-displayof")) {
+            w=tg_window_for_widget(i,a[idx+1]);
+            idx+=2;
+        }
+        if(!w) return error(i);
+        if(idx==n) {
+            char b[64];
+            snprintf(b,sizeof b,"%.17g",tg_dpi_to_tk_scaling(w->dpi));
+            return tg_set_result_kind(i,b,TG_RESULT_DOUBLE);
+        }
+        if(idx+1!=n) return error(i);
+        char *end=NULL; errno=0;
+        double scaling=strtod(a[idx],&end);
+        if(errno||end==a[idx]||*end||!(scaling>0.0)||!isfinite(scaling)) return error(i);
+        w->dpi_override=1;
+        (void)tg_window_apply_dpi(w,tg_tk_scaling_to_dpi(scaling));
+        if(i->tk_invalidate&&i->tk_host) i->tk_invalidate(i->tk_host);
+        return tg_set_result(i,"",TG_OK);
     }
     if(n==3&&!strcmp(a[0],"winfo")&&(!strcmp(a[1],"rootx")||!strcmp(a[1],"rooty"))) {
         tg_window *w=tg_window_for_widget(i,a[2]); int x,y;
@@ -201,6 +252,25 @@ int tg_window_command(Tcl_Interp *i,size_t n,char **a) {
         if(!w||!tg_ui_find(tg_interp_ui(i),a[2])||!tg_window_screen(w,&width,&height)) return error(i);
         char b[32]; snprintf(b,sizeof b,"%d",!strcmp(a[1],"screenwidth")?width:height);
         return tg_set_result(i,b,TG_OK);
+    }
+    if(n==3&&!strcmp(a[0],"winfo")&&(!strcmp(a[1],"screenmmwidth")||!strcmp(a[1],"screenmmheight"))) {
+        tg_window *w=tg_window_for_widget(i,a[2]); int width,height;
+        if(!w||!tg_ui_find(tg_interp_ui(i),a[2])||!tg_window_screen(w,&width,&height)) return error(i);
+        int dim_px=!strcmp(a[1],"screenmmwidth")?width:height;
+        char b[32]; snprintf(b,sizeof b,"%d",tg_dpi_screen_mm(dim_px,w->dpi));
+        return tg_set_result(i,b,TG_OK);
+    }
+    if(n==4&&!strcmp(a[0],"winfo")&&(!strcmp(a[1],"fpixels")||!strcmp(a[1],"pixels"))) {
+        tg_window *w=tg_window_for_widget(i,a[2]); double px=0.0;
+        if(!w||!tg_ui_find(tg_interp_ui(i),a[2])||!tg_dpi_parse_distance(a[3],w->dpi,&px)) return error(i);
+        char b[64];
+        if(!strcmp(a[1],"fpixels")) {
+            snprintf(b,sizeof b,"%.17g",px);
+            return tg_set_result_kind(i,b,TG_RESULT_DOUBLE);
+        }
+        long rounded=(long)(px>=0.0?px+0.5:px-0.5);
+        snprintf(b,sizeof b,"%ld",rounded);
+        return tg_set_result_kind(i,b,TG_RESULT_INTEGER);
     }
     if(n==3&&!strcmp(a[0],"winfo")&&(!strcmp(a[1],"viewable")||!strcmp(a[1],"ismapped"))) {
         tg_window *w=tg_window_for_widget(i,a[2]);
@@ -252,11 +322,11 @@ int tg_window_command(Tcl_Interp *i,size_t n,char **a) {
         return tg_set_result(i,"",TG_OK);
     }
 #endif
-#ifdef TKGPU_X11_HOST
+#ifdef TKGPU_LINUX_HOST
     if(n==3&&!strcmp(a[0],"winfo")&&!strcmp(a[1],"id")) {
         tg_window *w=tg_window_for_widget(i,a[2]); char b[64];
         if(!w) return error(i);
-        snprintf(b,sizeof b,"0x%lx",tg_x11_window_id(w));
+        snprintf(b,sizeof b,"0x%lx",tg_linux_window_id(w));
         return tg_set_result(i,b,TG_OK);
     }
     if((!strcmp(a[0],"focus")&&(n==2||(n==3&&!strcmp(a[1],"-force"))))||
@@ -268,10 +338,10 @@ int tg_window_command(Tcl_Interp *i,size_t n,char **a) {
         tg_window *w=tg_window_for_widget(i,path);
         if(!g||!w) return error(i);
         if(!strcmp(a[0],"focus")) {
-            if(!tg_x11_focus(w)||tg_ui_focus(u,id)!=TG_OK) return error(i);
+            if(!tg_linux_focus(w)||tg_ui_focus(u,id)!=TG_OK) return error(i);
         } else {
             if(g->id!=w->root) return -1;
-            if(!tg_x11_stack(w,!strcmp(a[0],"raise"))) return error(i);
+            if(!tg_linux_stack(w,!strcmp(a[0],"raise"))) return error(i);
         }
         return tg_set_result(i,"",TG_OK);
     }
@@ -301,7 +371,7 @@ int tg_window_command(Tcl_Interp *i,size_t n,char **a) {
         return tg_set_result(i,"",TG_OK);
     }
 #endif
-#if defined(_WIN32)||defined(TKGPU_COCOA)||defined(TKGPU_X11_HOST)
+#if defined(_WIN32)||defined(TKGPU_COCOA)||defined(TKGPU_LINUX_HOST)
     if(!strcmp(a[1],"attributes")) {
         char result[128];
         if(n==3) { snprintf(result,sizeof result,"-alpha %.9g -topmost %d",w->alpha,w->topmost); return tg_set_result(i,result,TG_OK); }
@@ -360,7 +430,7 @@ int tg_window_command(Tcl_Interp *i,size_t n,char **a) {
 #elif defined(TKGPU_COCOA)
                 if(!tg_cocoa_alpha(w,alpha)) return error(i);
 #else
-                if(!tg_x11_alpha(w,alpha)) return error(i);
+                if(!tg_linux_alpha(w,alpha)) return error(i);
 #endif
                 w->alpha=alpha;
             } else if(!strcmp(a[at],"-topmost")) {
@@ -370,7 +440,7 @@ int tg_window_command(Tcl_Interp *i,size_t n,char **a) {
 #elif defined(TKGPU_COCOA)
                 if(!tg_cocoa_topmost(w,enabled)) return error(i);
 #else
-                if(!tg_x11_topmost(w,enabled)) return error(i);
+                if(!tg_linux_topmost(w,enabled)) return error(i);
 #endif
                 w->topmost=enabled;
             } else return error(i);

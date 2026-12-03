@@ -41,13 +41,13 @@
 
 ## 3. Display Scaling (DPI) & Windowing Scope
 
-| Capability | Windows (`TKGPUWinHost.C`) | Linux X11 (`TKGPUX11Host.C`) |
+| Capability | Windows (`TKGPUWinHost.C` + `TKGPUWinDpi.C`) | Linux (`TKGPULinuxHost.C` + Wayland / X11) |
 | :--- | :--- | :--- |
-| **Logical Coordinate Baseline** | 96 DPI (OS DWM virtualization scales windows automatically on HiDPI displays) | 96 DPI logical pixel coordinates |
-| **Dynamic Per-Monitor DPI (`WM_DPICHANGED` / `GetDpiForWindow`)** | **Not yet implemented** (planned roadmap item) | N/A |
-| **XRandR Dynamic DPI / Multi-Monitor Scaling** | N/A | **Not yet implemented** (planned roadmap item) |
-| **Wayland Native Protocol** | N/A | **Not implemented** (runs on Wayland via XWayland) |
-| **Custom Window Embedding (`winfo id`)** | Supported (`HWND`) | Supported (`Window` XID) |
+| **Display Scaling Architecture** | Per-Monitor DPI v2 (`SetProcessDpiAwarenessContext` / `GetDpiForWindow` / `AdjustWindowRectExForDpi` / `GetSystemMetricsForDpi`), opt-out via `TKGPU_DPI_AWARENESS=0` | Unified runtime dispatcher (`TKGPU_WINDOW_BACKEND=auto\|wayland\|x11`) with automatic Wayland -> X11 fallback |
+| **Dynamic Per-Monitor DPI (`WM_DPICHANGED` / `<<DPIChanged>>`)** | **Implemented & Tested** (`WM_DPICHANGED`, per-window DPI text cache isolation, `tk scaling`, `winfo fpixels`/`pixels`, `tkgpu::dpi`, `tkgpu::scale`) | **Implemented** (`wl_output` scale, `wl_surface.preferred_buffer_scale`, `wp_fractional_scale_v1` + `wp_viewporter`, and X11 `XRandR` + `Xft.dpi`) |
+| **Wayland Native Protocol** | N/A | **Implemented** (`xdg-shell`, `wl_shm` double-buffering, `wp_viewporter`, `wp_fractional_scale_v1`, `zxdg_decoration_manager_v1`, `xkbcommon` keyboard, `wayland-cursor`) |
+| **Legacy Windows (Win9x / XP / ReactOS)** | Zero new static DLL imports (`GetProcAddress` runtime resolution; XP/Win9x keeps 96 DPI / GDI fallback cleanly) | N/A |
+| **Custom Window Embedding (`winfo id`)** | Supported (`HWND`) | Supported (`Window` XID on X11, `wl_surface` object ID on Wayland) |
 
 ---
 
@@ -55,5 +55,5 @@
 
 TKGPU implements a **High-Parity Subset** of Tcl/Tk 8.6 and Python `tkinter`, **not** a 100% drop-in replacement for arbitrary legacy Tcl/Tk applications or binary Tcl C extensions.
 
-- **Supported without modification:** Standard Tk/Ttk widget trees, `pack`/`grid`/`place` layout, retained Canvas vector/image/text/window items, `after` timers, virtual/pointer/keyboard event bindings, `ttk::style` themes, and Python `tkgpu.Host` / `tkgpu.tkinter_adapter`.
-- **Out of scope / Not drop-in:** Arbitrary third-party binary Tcl C extensions expecting raw internal `Tcl_Interp` / `Tk_Window` layouts (unless explicitly bridged via optional reference stubs), native Wayland, and unverified historical OS targets listed in Section 2.
+- **Supported without modification:** Standard Tk/Ttk widget trees, `pack`/`grid`/`place` layout, retained Canvas vector/image/text/window items, `after` timers, virtual/pointer/keyboard event bindings, `ttk::style` themes, `tk scaling` / `winfo fpixels` / `<<DPIChanged>>`, and Python `tkgpu.Host` / `tkgpu.tkinter_adapter`.
+- **Out of scope / Not drop-in:** Arbitrary third-party binary Tcl C extensions expecting raw internal `Tcl_Interp` / `Tk_Window` layouts (unless explicitly bridged via optional reference stubs), and unverified historical OS targets listed in Section 2.

@@ -6,6 +6,8 @@
 #include "../../../widgets/ttk/tree/TKGPUTree.H"
 #include "TKGPUUtf8.H"
 #include "TKGPUWinCursor.H"
+#include "TKGPUWinDpi.H"
+#include "../../display/TKGPUDisplayScale.H"
 #ifdef TKGPU_D3D11_PRESENT
 #include "TKGPUD3D11Present.H"
 #endif
@@ -61,11 +63,26 @@ static HICON framework_icon(int width,int height) {
     if(VirtualQuery(classname,&region,sizeof region)) module=(HINSTANCE)region.AllocationBase;
     return (HICON)LoadImageA(module,MAKEINTRESOURCEA(101),IMAGE_ICON,width,height,LR_SHARED);
 }
+static void tg_win_apply_default_icons(HWND hwnd,tg_window *w,unsigned dpi) {
+    if(!hwnd||!w||w->icon_small||w->icon_big) return;
+    HICON big=framework_icon(tg_win_system_metric_for_dpi(SM_CXICON,dpi),tg_win_system_metric_for_dpi(SM_CYICON,dpi));
+    if(!big) big=LoadIconA(GetModuleHandleA(NULL),MAKEINTRESOURCEA(1));
+    if(!big) return;
+    HICON small=framework_icon(tg_win_system_metric_for_dpi(SM_CXSMICON,dpi),tg_win_system_metric_for_dpi(SM_CYSMICON,dpi));
+#if defined(TKGPU_LEGACY_WINDOWS) && !defined(TKGPU_WINDOWS_XP)
+    SendMessageA(hwnd,WM_SETICON,ICON_BIG,(LPARAM)big);
+    SendMessageA(hwnd,WM_SETICON,ICON_SMALL,(LPARAM)(small?small:big));
+#else
+    SendMessageW(hwnd,WM_SETICON,ICON_BIG,(LPARAM)big);
+    SendMessageW(hwnd,WM_SETICON,ICON_SMALL,(LPARAM)(small?small:big));
+#endif
+}
 static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
     tg_window *w=(tg_window *)(LONG_PTR)TG_GETUSER(hwnd,GWLP_USERDATA);
     if(msg==WM_NCCREATE) {
         TG_CREATESTRUCT *c=(TG_CREATESTRUCT *)lp; w=c->lpCreateParams;
         TG_SETUSER(hwnd,GWLP_USERDATA,(LONG_PTR)w); w->native=hwnd;
+        tg_win_enable_nc_dpi_scaling(hwnd);
     }
     if(!w) return TG_DEFPROC(hwnd,msg,wp,lp);
     RECT view; if(GetClientRect(hwnd,&view)&&view.right>0&&view.bottom>0) tg_window_select(w,view.right,view.bottom);
@@ -79,7 +96,7 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
             POINT p={(short)LOWORD(lp),(short)HIWORD(lp)};
             if(ScreenToClient(hwnd,&p)) {
                 if(!IsZoomed(hwnd)&&(w->resize_x||w->resize_y)) {
-                    const int edge=6;
+                    const int edge=tg_dpi_scale_px(6,w->dpi);
                     int left=w->resize_x&&p.x<edge;
                     int right=w->resize_x&&p.x>=view.right-edge;
                     int top=w->resize_y&&p.y<edge;
@@ -116,10 +133,29 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         int high_y=w->max_height;
         DWORD style=(DWORD)GetWindowLongA(hwnd,GWL_STYLE),ex=(DWORD)GetWindowLongA(hwnd,GWL_EXSTYLE);
         RECT lo={0,0,low_x,low_y},hi={0,0,high_x,high_y};
-        if(AdjustWindowRectEx(&lo,style,GetMenu(hwnd)!=NULL,ex)&&AdjustWindowRectEx(&hi,style,GetMenu(hwnd)!=NULL,ex)) {
+        if(tg_win_adjust_rect_for_dpi(&lo,style,GetMenu(hwnd)!=NULL,ex,w->dpi)&&
+           tg_win_adjust_rect_for_dpi(&hi,style,GetMenu(hwnd)!=NULL,ex,w->dpi)) {
             m->ptMinTrackSize.x=lo.right-lo.left; m->ptMinTrackSize.y=lo.bottom-lo.top;
             m->ptMaxTrackSize.x=hi.right-hi.left; m->ptMaxTrackSize.y=hi.bottom-hi.top;
         }
+        return 0;
+    }
+    case WM_DPICHANGED: {
+        unsigned next_dpi=(unsigned)HIWORD(wp);
+        if(!next_dpi) next_dpi=(unsigned)LOWORD(wp);
+        if(!next_dpi) next_dpi=tg_win_dpi_for_window(hwnd);
+        if(!w->dpi_override) (void)tg_window_apply_dpi(w,next_dpi);
+        const RECT *suggested=(const RECT *)lp;
+        if(suggested&&suggested->right>suggested->left&&suggested->bottom>suggested->top) {
+            SetWindowPos(hwnd,NULL,
+                suggested->left,suggested->top,
+                suggested->right-suggested->left,
+                suggested->bottom-suggested->top,
+                SWP_NOZORDER|SWP_NOACTIVATE);
+        }
+        tg_win_apply_default_icons(hwnd,w,w->dpi);
+        w->dirty=w->layout_dirty=1;
+        InvalidateRect(hwnd,NULL,FALSE);
         return 0;
     }
     case WM_ENTERSIZEMOVE:
@@ -180,6 +216,7 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: {
         PAINTSTRUCT ps; HDC dc=BeginPaint(hwnd,&ps); RECT r;
+        tg_text_set_active_dpi(w->dpi?w->dpi:TG_DPI_DEFAULT);
         if(GetClientRect(hwnd,&r)) {
             LARGE_INTEGER qpc_start,qpc_end,qpc_freq;
             int timed=QueryPerformanceFrequency(&qpc_freq)&&qpc_freq.QuadPart>0&&QueryPerformanceCounter(&qpc_start);
@@ -360,6 +397,7 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
     return TG_DEFPROC(hwnd,msg,wp,lp);
 }
 int tg_window_open(tg_window *w) {
+    tg_win_dpi_init();
     HINSTANCE instance=GetModuleHandleA(NULL); TG_WNDCLASS wc={0};
 #ifdef TKGPU_D3D11_PRESENT
     char enable[8];
@@ -377,17 +415,9 @@ int tg_window_open(tg_window *w) {
     HWND hwnd=TG_CREATE(classname,TG_TITLE,WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
         CW_USEDEFAULT,CW_USEDEFAULT,660,520,NULL,NULL,instance,w);
     if(!hwnd) return 0;
-    if(wc.hIcon) {
-#if defined(TKGPU_LEGACY_WINDOWS) && !defined(TKGPU_WINDOWS_XP)
-        SendMessageA(hwnd,WM_SETICON,ICON_BIG,(LPARAM)wc.hIcon);
-        HICON small=framework_icon(GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON));
-        SendMessageA(hwnd,WM_SETICON,ICON_SMALL,(LPARAM)(small?small:wc.hIcon));
-#else
-        SendMessageW(hwnd,WM_SETICON,ICON_BIG,(LPARAM)wc.hIcon);
-        HICON small=framework_icon(GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON));
-        SendMessageW(hwnd,WM_SETICON,ICON_SMALL,(LPARAM)(small?small:wc.hIcon));
-#endif
-    }
+    w->dpi=tg_win_dpi_for_window(hwnd);
+    tg_text_set_active_dpi(w->dpi);
+    tg_win_apply_default_icons(hwnd,w,w->dpi);
     {
         char icon_path[32768];
         DWORD n=GetEnvironmentVariableA("KERBOT_TKGPU_WINDOW_ICON",icon_path,sizeof icon_path);
@@ -397,12 +427,16 @@ int tg_window_open(tg_window *w) {
 }
 int tg_window_icon_bitmap(tg_window *w,const char *path) {
     if(!w||!w->native||!path||!*path) return 0;
+    int sm_x=tg_win_system_metric_for_dpi(SM_CXSMICON,w->dpi);
+    int sm_y=tg_win_system_metric_for_dpi(SM_CYSMICON,w->dpi);
+    int bg_x=tg_win_system_metric_for_dpi(SM_CXICON,w->dpi);
+    int bg_y=tg_win_system_metric_for_dpi(SM_CYICON,w->dpi);
 #if defined(TKGPU_LEGACY_WINDOWS) && !defined(TKGPU_WINDOWS_XP)
     WCHAR wide[MAX_PATH]; char ansi[MAX_PATH*2];
     if(!MultiByteToWideChar(CP_UTF8,0,path,-1,wide,MAX_PATH)||
        !WideCharToMultiByte(CP_ACP,0,wide,-1,ansi,sizeof ansi,NULL,NULL)) return 0;
-    HICON small=(HICON)LoadImageA(NULL,ansi,IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_LOADFROMFILE);
-    HICON big=(HICON)LoadImageA(NULL,ansi,IMAGE_ICON,GetSystemMetrics(SM_CXICON),GetSystemMetrics(SM_CYICON),LR_LOADFROMFILE);
+    HICON small=(HICON)LoadImageA(NULL,ansi,IMAGE_ICON,sm_x,sm_y,LR_LOADFROMFILE);
+    HICON big=(HICON)LoadImageA(NULL,ansi,IMAGE_ICON,bg_x,bg_y,LR_LOADFROMFILE);
     if(!small||!big) { if(small) DestroyIcon(small); if(big) DestroyIcon(big); return 0; }
     SendMessageA((HWND)w->native,WM_SETICON,ICON_SMALL,(LPARAM)small);
     SendMessageA((HWND)w->native,WM_SETICON,ICON_BIG,(LPARAM)big);
@@ -414,8 +448,8 @@ int tg_window_icon_bitmap(tg_window *w,const char *path) {
     const DWORD mb_flags=MB_ERR_INVALID_CHARS;
 #endif
     if(!MultiByteToWideChar(CP_UTF8,mb_flags,path,-1,wide,32768)) return 0;
-    HICON small=(HICON)LoadImageW(NULL,wide,IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_LOADFROMFILE);
-    HICON big=(HICON)LoadImageW(NULL,wide,IMAGE_ICON,GetSystemMetrics(SM_CXICON),GetSystemMetrics(SM_CYICON),LR_LOADFROMFILE);
+    HICON small=(HICON)LoadImageW(NULL,wide,IMAGE_ICON,sm_x,sm_y,LR_LOADFROMFILE);
+    HICON big=(HICON)LoadImageW(NULL,wide,IMAGE_ICON,bg_x,bg_y,LR_LOADFROMFILE);
     if(!small||!big) { if(small) DestroyIcon(small); if(big) DestroyIcon(big); return 0; }
     SendMessageW((HWND)w->native,WM_SETICON,ICON_SMALL,(LPARAM)small);
     SendMessageW((HWND)w->native,WM_SETICON,ICON_BIG,(LPARAM)big);
@@ -492,7 +526,7 @@ int tg_window_set_size(tg_window *w,int width,int height) {
     HWND hwnd=(HWND)w->native; if(!hwnd) return 0;
     RECT r={0,0,width,height};
     DWORD style=(DWORD)GetWindowLongA(hwnd,GWL_STYLE),ex=(DWORD)GetWindowLongA(hwnd,GWL_EXSTYLE);
-    if(!AdjustWindowRectEx(&r,style,GetMenu(hwnd)!=NULL,ex)) return 0;
+    if(!tg_win_adjust_rect_for_dpi(&r,style,GetMenu(hwnd)!=NULL,ex,w->dpi)) return 0;
     return SetWindowPos(hwnd,NULL,0,0,r.right-r.left,r.bottom-r.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE)!=0;
 }
 static void tg_reapply_transient_owner(tg_window *w) {
@@ -524,9 +558,8 @@ int tg_window_origin(tg_window *w,int *x,int *y) {
     *x=(int)p.x; *y=(int)p.y; return 1;
 }
 int tg_window_screen(tg_window *w,int *width,int *height) {
-    if(!w->native) return 0;
-    *width=GetSystemMetrics(SM_CXSCREEN); *height=GetSystemMetrics(SM_CYSCREEN);
-    return *width>0&&*height>0;
+    if(!w||!w->native) return 0;
+    return tg_win_monitor_size((HWND)w->native,width,height);
 }
 int tg_window_set_geometry(tg_window *w,int width,int height,int pos,int x,int y,int nx,int ny) {
     if(!pos) return tg_window_set_size(w,width,height);
@@ -534,7 +567,7 @@ int tg_window_set_geometry(tg_window *w,int width,int height,int pos,int x,int y
     if(!hwnd||!tg_window_screen(w,&sw,&sh)) return 0;
     RECT r={0,0,width,height};
     DWORD style=(DWORD)GetWindowLongA(hwnd,GWL_STYLE),ex=(DWORD)GetWindowLongA(hwnd,GWL_EXSTYLE);
-    if(!AdjustWindowRectEx(&r,style,GetMenu(hwnd)!=NULL,ex)) return 0;
+    if(!tg_win_adjust_rect_for_dpi(&r,style,GetMenu(hwnd)!=NULL,ex,w->dpi)) return 0;
     int ow=r.right-r.left,oh=r.bottom-r.top;
     return SetWindowPos(hwnd,NULL,nx?sw-ow-x:x,ny?sh-oh-y:y,ow,oh,SWP_NOZORDER|SWP_NOACTIVATE)!=0;
 }
@@ -602,7 +635,7 @@ int tg_window_override(tg_window *w,int enabled) {
     LONG old_ex=GetWindowLongA(hwnd,GWL_EXSTYLE);
     LONG ex_style=enabled?(old_ex|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW):(old_ex&~(WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW));
     RECT bounds={0,0,client.right,client.bottom};
-    if(!AdjustWindowRectEx(&bounds,(DWORD)style,GetMenu(hwnd)!=NULL,(DWORD)ex_style)) return 0;
+    if(!tg_win_adjust_rect_for_dpi(&bounds,(DWORD)style,GetMenu(hwnd)!=NULL,(DWORD)ex_style,w->dpi)) return 0;
     SetLastError(0);
     if(!SetWindowLongA(hwnd,GWL_STYLE,style)&&GetLastError()) return 0;
     SetLastError(0);
@@ -664,3 +697,5 @@ int tg_window_caption_action(tg_window *w,int action) {
     ShowWindow(hwnd,action==2?SW_MINIMIZE:IsZoomed(hwnd)?SW_RESTORE:SW_MAXIMIZE);
     return 1;
 }
+const char *tg_window_backend_name(const tg_window *w) { (void)w; return "win32"; }
+const char *tg_window_dpi_awareness_name(void) { return tg_win_dpi_awareness_name(); }

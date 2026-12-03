@@ -5,6 +5,7 @@
 #include <string.h>
 #include <limits.h>
 #include "../../core/TKGPUList.H"
+#include "../../platform/display/TKGPUDisplayScale.H"
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -40,6 +41,7 @@ enum { TEXT_CACHE_CAP=2048 };
 typedef struct {
     uint64_t hash,stamp;
     int scale,w,h;
+    unsigned dpi;
     char *text,*spec;
     unsigned char *mask;
 } text_cache_entry;
@@ -82,22 +84,22 @@ static pthread_mutex_t g_text_cache_lock=PTHREAD_MUTEX_INITIALIZER;
 #endif
 static text_cache_entry g_text_cache[TEXT_CACHE_CAP];
 static uint64_t g_text_cache_clock=1;
-static uint64_t text_cache_hash(const char *text,const char *spec,int scale) {
-    uint64_t h=14695981039346656037ULL^(uint64_t)(unsigned)scale;
+static uint64_t text_cache_hash(const char *text,const char *spec,int scale,unsigned dpi) {
+    uint64_t h=14695981039346656037ULL^(uint64_t)(unsigned)scale^((uint64_t)dpi<<16);
     for(const unsigned char *p=(const unsigned char *)text;*p;p++) { h^=*p; h*=1099511628211ULL; }
     h^=0xffu; h*=1099511628211ULL;
     if(spec) for(const unsigned char *p=(const unsigned char *)spec;*p;p++) { h^=*p; h*=1099511628211ULL; }
     return h?h:1;
 }
-static int text_cache_lookup(const char *text,const char *spec,int scale,
+static int text_cache_lookup(const char *text,const char *spec,int scale,unsigned dpi,
                              int *width,int *height,tg_canvas *c,tg_rect clip,int x,int y,uint32_t rgb) {
-    uint64_t h=text_cache_hash(text,spec,scale);
+    uint64_t h=text_cache_hash(text,spec,scale,dpi);
     const char *sp=spec?spec:"";
     size_t idx=(size_t)(h&(TEXT_CACHE_CAP-1));
     TEXT_CACHE_READ_LOCK();
     for(size_t probe=0;probe<8;probe++) {
         text_cache_entry *e=&g_text_cache[(idx+probe)&(TEXT_CACHE_CAP-1)];
-        if(e->hash==h&&e->scale==scale&&e->text&&!strcmp(e->text,text)&&!strcmp(e->spec,sp)) {
+        if(e->hash==h&&e->scale==scale&&e->dpi==dpi&&e->text&&!strcmp(e->text,text)&&!strcmp(e->spec,sp)) {
             if(c&&!e->mask) { TEXT_CACHE_READ_UNLOCK(); return 0; }
             if(c) emit(c,clip,x,y,e->w,e->h,e->mask,(size_t)e->w,1,rgb);
             *width=e->w; *height=e->h;
@@ -108,11 +110,11 @@ static int text_cache_lookup(const char *text,const char *spec,int scale,
     TEXT_CACHE_READ_UNLOCK();
     return 0;
 }
-static void text_cache_store(const char *text,const char *spec,int scale,int w,int h,const unsigned char *mask) {
+static void text_cache_store(const char *text,const char *spec,int scale,unsigned dpi,int w,int h,const unsigned char *mask) {
     if(w<=0||h<=0||(size_t)w*(size_t)h>262144u) return;
     size_t tlen=strlen(text),slen=spec?strlen(spec):0;
     if(tlen>512||slen>256) return;
-    uint64_t hval=text_cache_hash(text,spec,scale);
+    uint64_t hval=text_cache_hash(text,spec,scale,dpi);
     const char *sp=spec?spec:"";
     size_t idx=(size_t)(hval&(TEXT_CACHE_CAP-1));
     unsigned char *mcopy=NULL;
@@ -129,14 +131,14 @@ static void text_cache_store(const char *text,const char *spec,int scale,int w,i
     for(size_t probe=0;probe<8;probe++) {
         size_t pos=(idx+probe)&(TEXT_CACHE_CAP-1);
         text_cache_entry *e=&g_text_cache[pos];
-        if(e->hash==hval&&e->scale==scale&&e->text&&!strcmp(e->text,text)&&!strcmp(e->spec,sp)) {
+        if(e->hash==hval&&e->scale==scale&&e->dpi==dpi&&e->text&&!strcmp(e->text,text)&&!strcmp(e->spec,sp)) {
             victim=pos; break;
         }
         if(!e->hash) { victim=pos; break; }
         if(e->stamp<oldest) { oldest=e->stamp; victim=pos; }
     }
     text_cache_entry *slot=&g_text_cache[victim];
-    if(slot->hash==hval&&slot->scale==scale&&slot->text&&!strcmp(slot->text,text)&&!strcmp(slot->spec,sp)&&slot->mask&&!mcopy) {
+    if(slot->hash==hval&&slot->scale==scale&&slot->dpi==dpi&&slot->text&&!strcmp(slot->text,text)&&!strcmp(slot->spec,sp)&&slot->mask&&!mcopy) {
         free(tcopy); free(scopy);
         slot->stamp=++g_text_cache_clock;
         TEXT_CACHE_WRITE_UNLOCK();
@@ -144,7 +146,7 @@ static void text_cache_store(const char *text,const char *spec,int scale,int w,i
     }
     free(slot->text); free(slot->spec); free(slot->mask);
     slot->hash=hval; slot->stamp=++g_text_cache_clock;
-    slot->scale=scale; slot->w=w; slot->h=h;
+    slot->scale=scale; slot->dpi=dpi; slot->w=w; slot->h=h;
     slot->text=tcopy; slot->spec=scopy; slot->mask=mcopy;
     TEXT_CACHE_WRITE_UNLOCK();
 }
@@ -155,11 +157,13 @@ static pthread_mutex_t g_pango_lock=PTHREAD_MUTEX_INITIALIZER;
 static PangoLayout *g_pango_layout=NULL;
 static char g_pango_font_spec[256];
 static int g_pango_font_scale=0;
+static unsigned g_pango_font_dpi=0;
 static int native(const char *text,int scale,int *width,int *height,
                   tg_canvas *c,tg_rect clip,int x,int y,uint32_t rgb,
                   size_t *byte,int *pixel,int hit,size_t selection_end,const char *font_spec,tg_visual_cursor *cursor) {
     if(!valid(text,scale)) return TG_ERROR;
-    if(!byte&&!pixel&&text_cache_lookup(text,font_spec,scale,width,height,c,clip,x,y,rgb)) return TG_OK;
+    unsigned active_dpi=tg_text_get_active_dpi();
+    if(!byte&&!pixel&&text_cache_lookup(text,font_spec,scale,active_dpi,width,height,c,clip,x,y,rgb)) return TG_OK;
     pthread_mutex_lock(&g_pango_lock);
     int rc=TG_ERROR;
     if(!g_pango_layout) {
@@ -175,17 +179,16 @@ static int native(const char *text,int scale,int *width,int *height,
     }
     PangoLayout *layout=g_pango_layout;
     const char *spec=font_spec?font_spec:"";
-    if(g_pango_font_scale!=scale||strncmp(g_pango_font_spec,spec,sizeof g_pango_font_spec)!=0) {
+    if(g_pango_font_scale!=scale||g_pango_font_dpi!=active_dpi||strncmp(g_pango_font_spec,spec,sizeof g_pango_font_spec)!=0) {
         PangoFontDescription *font=pango_font_description_from_string("sans");
         if(!font) { pthread_mutex_unlock(&g_pango_lock); return TG_ERROR; }
-        double pixels=12.0*scale;
+        double dpi=(double)active_dpi;
+        double pixels=12.0*scale*(dpi/96.0);
         if(*spec) {
             const char *cur=spec; char family[128],value[32];
             if(tg_list_next(&cur,family,sizeof family)==1&&tg_list_next(&cur,value,sizeof value)==1) {
                 char *end; double points=strtod(value,&end);
                 if(*value&&!*end&&points!=0.0&&points>=-256.0&&points<=256.0) {
-                    double dpi=pango_cairo_context_get_resolution(pango_layout_get_context(layout));
-                    if(dpi<=0.0) dpi=96.0;
                     pixels=(points<0?-points:points*dpi/72.0)*scale;
                     pango_font_description_set_family(font,family);
                     while(tg_list_next(&cur,value,sizeof value)==1) {
@@ -200,6 +203,7 @@ static int native(const char *text,int scale,int *width,int *height,
         pango_font_description_free(font);
         snprintf(g_pango_font_spec,sizeof g_pango_font_spec,"%s",spec);
         g_pango_font_scale=scale;
+        g_pango_font_dpi=active_dpi;
     }
     pango_layout_set_text(layout,text,-1);
     if(pango_layout_get_unknown_glyphs_count(layout)) goto done;
@@ -271,12 +275,12 @@ static int native(const char *text,int scale,int *width,int *height,
             emit(c,clip,x,y,w,h,sdata,sstride,1,rgb);
             if(!byte&&!pixel) {
                 if(sstride==(size_t)w) {
-                    text_cache_store(text,font_spec,scale,w,h,sdata);
+                    text_cache_store(text,font_spec,scale,active_dpi,w,h,sdata);
                 } else if((size_t)w*(size_t)h<=262144u) {
                     unsigned char *packed=malloc((size_t)w*(size_t)h);
                     if(packed) {
                         for(int row=0;row<h;row++) memcpy(packed+(size_t)row*w,sdata+(size_t)row*sstride,(size_t)w);
-                        text_cache_store(text,font_spec,scale,w,h,packed);
+                        text_cache_store(text,font_spec,scale,active_dpi,w,h,packed);
                         free(packed);
                     }
                 }
@@ -285,7 +289,7 @@ static int native(const char *text,int scale,int *width,int *height,
         }
         cairo_destroy(cr); cairo_surface_destroy(surface);
     } else {
-        if(!byte&&!pixel) text_cache_store(text,font_spec,scale,w,h,NULL);
+        if(!byte&&!pixel) text_cache_store(text,font_spec,scale,active_dpi,w,h,NULL);
         rc=TG_OK;
     }
     if(rc==TG_OK) { *width=w; *height=h; }
@@ -370,14 +374,16 @@ static int native(const char *text,int scale,int *width,int *height,
 #ifdef TKGPU_WINDOWS_XP
     if(!xp_script_init()) return TG_ERROR;
 #endif
-    if(!byte&&!pixel&&text_cache_lookup(text,font_spec,scale,width,height,c,clip,x,y,rgb)) return TG_OK;
+    unsigned active_dpi=tg_text_get_active_dpi();
+    if(!byte&&!pixel&&text_cache_lookup(text,font_spec,scale,active_dpi,width,height,c,clip,x,y,rgb)) return TG_OK;
     WCHAR wide[TEXT_BYTES];
     int count=MultiByteToWideChar(CP_UTF8,TG_UTF8_MB_FLAGS,text,-1,wide,TEXT_BYTES);
     if(count<=1) return TG_ERROR;
     count--;
     HDC dc=CreateCompatibleDC(NULL);
     if(!dc) return TG_ERROR;
-    int pixels=12*scale,weight=FW_NORMAL,italic=0;
+    int pixels=(int)((12.0*(double)scale*(double)active_dpi)/96.0+0.5),weight=FW_NORMAL,italic=0;
+    if(pixels<1) pixels=1;
 #ifdef TKGPU_WINDOWS_XP
     WCHAR family[128]=L"Tahoma";
 #else
@@ -389,7 +395,7 @@ static int native(const char *text,int scale,int *width,int *height,
             char *end; double points=strtod(value,&end);
             if(*value&&!*end&&points!=0.0&&points>=-256.0&&points<=256.0) {
                 if(points<0.0) pixels=(int)(-points+0.5);
-                else pixels=(int)(points*GetDeviceCaps(dc,LOGPIXELSY)/72.0+0.5);
+                else pixels=(int)(points*(double)active_dpi/72.0+0.5);
                 if(pixels<1) pixels=1;
                 if(!MultiByteToWideChar(CP_UTF8,TG_UTF8_MB_FLAGS,name,-1,family,128)) { DeleteDC(dc); return TG_ERROR; }
                 while(tg_list_next(&cursor,value,sizeof value)==1) { if(!strcmp(value,"bold")) weight=FW_BOLD; if(!strcmp(value,"italic")) italic=1; }
@@ -493,10 +499,10 @@ static int native(const char *text,int scale,int *width,int *height,
             mask[(size_t)row*w+col]=(unsigned char)((sum+count_samples/2)/count_samples);
         }
         emit(c,clip,x,y,w,h,mask,(size_t)w,1,rgb);
-        if(!byte&&!pixel) text_cache_store(text,font_spec,scale,w,h,mask);
+        if(!byte&&!pixel) text_cache_store(text,font_spec,scale,active_dpi,w,h,mask);
         free(mask);
     } else if(!byte&&!pixel) {
-        text_cache_store(text,font_spec,scale,w,h,NULL);
+        text_cache_store(text,font_spec,scale,active_dpi,w,h,NULL);
     }
     *width=w; *height=h; rc=TG_OK;
 done:

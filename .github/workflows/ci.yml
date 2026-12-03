@@ -53,7 +53,7 @@ jobs:
           if-no-files-found: ignore
 
   linux-build-and-test:
-    name: Linux x86_64 (GCC / X11 / MIT-SHM / Pango)
+    name: Linux x86_64 (GCC / Wayland + X11 / XRandR / MIT-SHM / Pango)
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -67,9 +67,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential \
             cmake \
+            pkg-config \
             libx11-dev \
             libxext-dev \
             libxrandr-dev \
+            libwayland-dev \
+            wayland-protocols \
+            libxkbcommon-dev \
+            weston \
             libpango1.0-dev \
             libcairo2-dev \
             fonts-noto-core \
@@ -96,6 +101,21 @@ jobs:
       - name: Run CTest test suite under Xvfb
         run: |
           xvfb-run -a ctest --test-dir build -C Release --output-on-failure --timeout 120
+
+      - name: Smoke-test native Wayland backend under headless Weston (2x HiDPI)
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          weston --backend=headless-backend.so --socket=tkgpu-wayland-ci --width=1280 --height=720 --scale=2 &
+          WESTON_PID=$!
+          trap 'kill $WESTON_PID 2>/dev/null || true; rm -rf "$XDG_RUNTIME_DIR"' EXIT
+          for _ in $(seq 1 50); do
+            [ -S "$XDG_RUNTIME_DIR/tkgpu-wayland-ci" ] && break
+            sleep 0.1
+          done
+          test -S "$XDG_RUNTIME_DIR/tkgpu-wayland-ci"
+          WAYLAND_DISPLAY=tkgpu-wayland-ci TKGPU_WINDOW_BACKEND=wayland TKGPU_NATIVE_TEXT=1 ./build/tkgpu_display_scale_tests
+          WAYLAND_DISPLAY=tkgpu-wayland-ci TKGPU_WINDOW_BACKEND=wayland ./build/tkgpu_compat_tk_tests
 
       - name: Run Python Host qualification and ABI audit
         run: |

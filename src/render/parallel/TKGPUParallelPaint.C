@@ -1,11 +1,12 @@
 #include "TKGPUParallelPaint.H"
 #include "TKGPUWorker.H"
 #include "../TKGPUFrameBufferInternal.H"
+#include "../../platform/display/TKGPUDisplayScale.H"
 #include <stdlib.h>
 enum { TG_MAX_PAINT_THREADS=64,TG_AUTO_MIN_PIXELS=262144,TG_AUTO_BAND_PIXELS=262144 };
 struct tg_paint_pool { unsigned count; tg_worker *workers[TG_MAX_PAINT_THREADS-1]; };
-typedef struct { tg_canvas band; tg_band_paint paint; const void *context; int result; } job;
-static void run(void *p) { job *j=p; j->result=j->paint(j->context,&j->band); }
+typedef struct { tg_canvas band; tg_band_paint paint; const void *context; unsigned dpi; int result; } job;
+static void run(void *p) { job *j=p; tg_text_set_active_dpi(j->dpi); j->result=j->paint(j->context,&j->band); }
 void tg_canvas_parallel_release(tg_canvas *c) {
     if(!c||!c->pool) return;
     for(unsigned k=0;k<c->pool->count;k++) tg_worker_destroy(c->pool->workers[k]);
@@ -26,8 +27,9 @@ static unsigned ensure(tg_canvas *c,unsigned n) {
    This is particularly useful on legacy systems and small dirty scenes. */
 static int paint_bands(tg_canvas *c,tg_band_paint paint,const void *ctx,unsigned n,unsigned *used) {
     job jobs[TG_MAX_PAINT_THREADS];
+    unsigned active_dpi=tg_text_get_active_dpi();
     for(unsigned k=0;k<n;k++) {
-        jobs[k]=(job){*c,paint,ctx,TG_ERROR};
+        jobs[k]=(job){*c,paint,ctx,active_dpi,TG_ERROR};
         jobs[k].band.pool=NULL; jobs[k].band.borrowed=1; jobs[k].band.damaged=0;
         jobs[k].band.y0=(int)((size_t)c->h*k/n);
         jobs[k].band.y1=(int)((size_t)c->h*(k+1)/n);

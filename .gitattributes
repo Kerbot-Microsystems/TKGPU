@@ -1,2 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# These pinned upstream inputs are byte-hashed; preserve their exact bytes on Windows.
+third_party/stb/* -text
+third_party/noto/LICENSE -text
+third_party/noto/*.ttf binary
+third_party/font-sources.json text eol=lf

@@ -10,7 +10,8 @@ LIBRARIES = ("tkgp.dll", "libTKGPUCompat.so", "libTKGPUCompat.dylib")
 MANIFEST = "DEVELOPMENT_MANIFEST.json"
 NOTICES = ("THIRD_PARTY_NOTICES.md", "third_party/unicode/LICENSE.txt",
            "third_party/unicode/README.md", "third_party/zlib/LICENSE",
-           "third_party/zlib/TKGPU-NOTICE.txt")
+           "third_party/zlib/TKGPU-NOTICE.txt", "third_party/stb/LICENSE",
+           "third_party/noto/LICENSE", "third_party/font-sources.json")
 
 
 def expected(library, python_bindings=True, accelerator=None):

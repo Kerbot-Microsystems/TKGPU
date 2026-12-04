@@ -1,0 +1,12 @@
+include CMakeLists.txt LICENSE THIRD_PARTY_NOTICES.md ARCHITECTURE.md
+recursive-include include *.H
+recursive-include src *.C *.H *.c *.h *.m *.rc
+recursive-include cmake *.cmake *.in
+recursive-include third_party *.c *.h *.C *.H *.ttf *.txt *.md *.json LICENSE
+recursive-include assets *.ico *.svg
+recursive-include tools *.py
+recursive-include tests *.C *.H *.c *.h *.py *.json *.txt
+recursive-include docs *.md
+prune build
+prune dist
+global-exclude *.pyc

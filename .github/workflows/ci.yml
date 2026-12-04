@@ -114,6 +114,12 @@ jobs:
         run: |
           xvfb-run -a ctest --test-dir build -C Release --output-on-failure --timeout 120
 
+      - name: Verify standalone outline text without Pango or Cairo
+        run: |
+          cmake -S . -B build-vector-only -DCMAKE_BUILD_TYPE=Release -DTKGPU_NATIVE_TEXT=OFF -DTKGPU_PYTHON_ACCELERATOR=OFF
+          cmake --build build-vector-only --target tkgpu_vector_text_tests --parallel 2
+          ctest --test-dir build-vector-only -R 'vector_' --output-on-failure
+
       - name: Smoke-test native Wayland backend under headless Weston (2x HiDPI)
         run: |
           export XDG_RUNTIME_DIR="$(mktemp -d)"
@@ -127,9 +133,23 @@ jobs:
           done
           test -S "$XDG_RUNTIME_DIR/tkgpu-wayland-ci"
           WAYLAND_DISPLAY=tkgpu-wayland-ci TKGPU_WINDOW_BACKEND=wayland TKGPU_NATIVE_TEXT=1 ./build/tkgpu_display_scale_tests
-          WAYLAND_DISPLAY=tkgpu-wayland-ci TKGPU_WINDOW_BACKEND=wayland ./build/tkgpu_svg_css_tests
-          WAYLAND_DISPLAY=tkgpu-wayland-ci TKGPU_WINDOW_BACKEND=wayland ./build/tkgpu_enterprise_tests
-          WAYLAND_DISPLAY=tkgpu-wayland-ci TKGPU_WINDOW_BACKEND=wayland ./build/tkgpu_compat_tk_tests
+          WAYLAND_DISPLAY=tkgpu-wayland-ci TKGPU_WINDOW_BACKEND=wayland TKGPU_NATIVE_TEXT=0 ./build/tkgpu_svg_css_tests
+          WAYLAND_DISPLAY=tkgpu-wayland-ci TKGPU_WINDOW_BACKEND=wayland TKGPU_NATIVE_TEXT=0 ./build/tkgpu_enterprise_tests
+          WAYLAND_DISPLAY=tkgpu-wayland-ci TKGPU_WINDOW_BACKEND=wayland TKGPU_NATIVE_TEXT=0 ./build/tkgpu_compat_tk_tests
+
+      - name: Check direct Wayland GLES2 and recovery under Weston GL
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 weston --backend=headless-backend.so --renderer=gl --socket=tkgpu-gles-ci --width=800 --height=600 --idle-time=0 &
+          WESTON_PID=$!
+          trap 'kill $WESTON_PID 2>/dev/null || true; rm -rf "$XDG_RUNTIME_DIR"' EXIT
+          for _ in $(seq 1 100); do
+            [ -S "$XDG_RUNTIME_DIR/tkgpu-gles-ci" ] && break
+            sleep 0.1
+          done
+          test -S "$XDG_RUNTIME_DIR/tkgpu-gles-ci"
+          WAYLAND_DISPLAY=tkgpu-gles-ci LIBGL_ALWAYS_SOFTWARE=1 python tests/host/TKGPUWaylandGpuTests.py ./build/libTKGPUCompat.so
 
       - name: Run Python Host qualification and ABI audit
         run: |

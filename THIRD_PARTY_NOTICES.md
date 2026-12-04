@@ -6,6 +6,8 @@ them.
 
 | Component | Included material | License and notices |
 | --- | --- | --- |
+| stb_truetype 1.26 | Pinned embedded-font outline parser and antialiased rasterizer | [MIT/public-domain upstream terms](third_party/stb/LICENSE), [source hashes](third_party/font-sources.json) |
+| Noto Sans Regular | Unmodified embedded outline face | [SIL Open Font License 1.1](third_party/noto/LICENSE), [source hashes](third_party/font-sources.json) |
 | zlib 1.3.1 | Unmodified compression source subset built with `Z_SOLO` | [License](third_party/zlib/LICENSE), [inclusion notice](third_party/zlib/TKGPU-NOTICE.txt) |
 | Unicode Character Database 16.0.0 | Generated character-category and simple case-mapping tables | [Unicode License V3](third_party/unicode/LICENSE.txt), [provenance and scope](third_party/unicode/README.md) |
 

@@ -12,6 +12,23 @@
 
 > **Experimental Status:** TKGPU is an independent, original C99 implementation targeting Tcl/Tk 8.6 semantics and the `_tkinter` C ABI. It is **not** a fork of Tcl/Tk, does not link against stock Tcl/Tk at runtime, and is not yet a complete drop-in replacement for full Tcl/Tk.
 
+## Text and Linux rendering
+
+The core embeds an antialiased Noto Sans outline fallback and bounded glyph cache;
+Pango/Cairo are optional, not required for readable Latin, Greek and Cyrillic.
+Platform shaping is retained for complex scripts, bidi, font families and styles.
+`TKGPU_TEXT_BACKEND=vector` prefers the standalone fallback; `TKGPU_NATIVE_TEXT=0`
+selects the legacy 5x7 emergency profile. `TKGPU_VECTOR_TEXT=OFF` removes the
+embedded face from minimal builds. See [font/render contracts](docs/RENDERING_FOUNDATION.md).
+
+Native Wayland can render ordered scene commands directly through GLES2 with
+`TKGPU_GPU_RASTER=1`: rectangles, Canvas shapes, text/images, gradients, rounded
+corners, shadows and opacity groups. Unsupported or over-budget frames return to
+CPU rendering before presentation. `tkgpu::raster_backend` distinguishes `gles2`
+from `cpu`; `TKGPU_GPU_PRESENT=1` alone uploads a CPU framebuffer and is a different
+path. These API names do not certify physical GPU execution: Mesa may use software.
+Vulkan and Metal scene backends are not implemented.
+
 ## Overview
 
 TKGPU is an independent, general-purpose desktop UI framework developed and
@@ -136,7 +153,7 @@ To generate an offline indexed glyph pack from a lawfully obtained `.hex` font:
 python tools/TKGPUUnicodeFontPack.py source.hex unicode.tgf
 ```
 
-Set `TKGPU_LEGACY_FONT_PACK=path/to/unicode.tgf` and `TKGPU_NATIVE_TEXT=1` at runtime. No third-party font data is bundled in this repository.
+Set `TKGPU_LEGACY_FONT_PACK=path/to/unicode.tgf` and `TKGPU_NATIVE_TEXT=1` at runtime. This converter bundles no legacy font pack. The core separately embeds the licensed Noto Sans Regular outline face.
 
 ## Repository Structure
 
@@ -169,6 +186,8 @@ for distribution review guidance.
 
 | Component | Version | License | Location & Notice |
 | :--- | :--- | :--- | :--- |
+| **stb_truetype** | 1.26, pinned source | [MIT / public-domain terms](third_party/stb/LICENSE) | Trusted embedded outline rasterization; no arbitrary font-loading API. |
+| **Noto Sans Regular** | Pinned unmodified face | [SIL OFL 1.1](third_party/noto/LICENSE) | Embedded standalone fallback; [source hashes](third_party/font-sources.json). |
 | **zlib** (unmodified subset, `Z_SOLO`) | 1.3.1 | [zlib License](third_party/zlib/LICENSE) | `third_party/zlib/` — Copyright (C) 1995–2022 Jean-loup Gailly and Mark Adler. See [TKGPU-NOTICE.txt](third_party/zlib/TKGPU-NOTICE.txt). |
 | **Unicode Character Database-derived tables** | Unicode 16.0 | [Unicode License V3](third_party/unicode/LICENSE.txt) | General-category and simple case-mapping tables in `src/compat/TKGPUUnicodeClasses.H` and `src/compat/TKGPUUnicodeCase.H`. See [provenance](third_party/unicode/README.md). |
 

@@ -1,6 +1,7 @@
 #include "TKGPUText.H"
 #include "TKGPURaster.H"
 #include "TKGPUUtf8.H"
+#include "TKGPUVectorText.H"
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
@@ -158,7 +159,7 @@ static PangoLayout *g_pango_layout=NULL;
 static char g_pango_font_spec[256];
 static int g_pango_font_scale=0;
 static unsigned g_pango_font_dpi=0;
-static int native(const char *text,int scale,int *width,int *height,
+static int platform_native(const char *text,int scale,int *width,int *height,
                   tg_canvas *c,tg_rect clip,int x,int y,uint32_t rgb,
                   size_t *byte,int *pixel,int hit,size_t selection_end,const char *font_spec,tg_visual_cursor *cursor) {
     if(!valid(text,scale)) return TG_ERROR;
@@ -297,7 +298,7 @@ done:
     pthread_mutex_unlock(&g_pango_lock);
     return rc;
 }
-const char *tg_text_native_backend(void) { return "pango-cairo"; }
+static const char *platform_backend(void) { return "pango-cairo"; }
 #elif defined(TKGPU_TEXT_UNISCRIBE)
 #include <usp10.h>
 
@@ -367,7 +368,7 @@ static int caret_x(SCRIPT_STRING_ANALYSIS analysis,const WCHAR *wide,
 #else
 #define TG_UTF8_MB_FLAGS MB_ERR_INVALID_CHARS
 #endif
-static int native(const char *text,int scale,int *width,int *height,
+static int platform_native(const char *text,int scale,int *width,int *height,
                   tg_canvas *c,tg_rect clip,int x,int y,uint32_t rgb,
                   size_t *byte,int *pixel,int hit,size_t selection_end,const char *font_spec,tg_visual_cursor *cursor) {
     if(!valid(text,scale)) return TG_ERROR;
@@ -513,16 +514,16 @@ done:
     if(font) DeleteObject(font);
     DeleteDC(dc); return rc;
 }
-const char *tg_text_native_backend(void) { return "uniscribe"; }
+static const char *platform_backend(void) { return "uniscribe"; }
 #elif defined(TKGPU_TEXT_CORETEXT)
 #include "TKGPUCoreText.H"
-static int native(const char *text,int scale,int *width,int *height,
+static int platform_native(const char *text,int scale,int *width,int *height,
                   tg_canvas *c,tg_rect clip,int x,int y,uint32_t rgb,
                   size_t *byte,int *pixel,int hit,size_t selection_end,const char *font_spec,tg_visual_cursor *cursor) {
     return tg_coretext_native(text,scale,tg_text_get_active_dpi(),width,height,
                               c,clip,x,y,rgb,byte,pixel,hit,selection_end,font_spec,cursor);
 }
-const char *tg_text_native_backend(void) { return "coretext"; }
+static const char *platform_backend(void) { return "coretext"; }
 #else
 #include "TKGPULegacyUnicode.H"
 static const char *legacy_font_pack_env(char *buf,size_t cap) {
@@ -535,7 +536,7 @@ static const char *legacy_font_pack_env(char *buf,size_t cap) {
     return getenv("TKGPU_LEGACY_FONT_PACK");
 #endif
 }
-static int native(const char *text,int scale,int *width,int *height,
+static int platform_native(const char *text,int scale,int *width,int *height,
                   tg_canvas *c,tg_rect clip,int x,int y,uint32_t rgb,
                   size_t *byte,int *pixel,int hit,size_t selection_end,const char *font_spec,tg_visual_cursor *cursor) {
     (void)font_spec; if(cursor&&hit) cursor->valid=0;
@@ -544,12 +545,25 @@ static int native(const char *text,int scale,int *width,int *height,
     return tg_legacy_unicode(legacy_font_pack_env(pack,sizeof pack),text,scale,width,height,
                              c,clip,x,y,rgb,byte,pixel,hit,selection_end);
 }
-const char *tg_text_native_backend(void) {
+static const char *platform_backend(void) {
     char pack[4096];
     const char *path=legacy_font_pack_env(pack,sizeof pack);
     return path&&*path?"bitmap-unicode":"bitmap";
 }
 #endif
+static int native(const char *text,int scale,int *width,int *height,
+                  tg_canvas *c,tg_rect clip,int x,int y,uint32_t rgb,
+                  size_t *byte,int *pixel,int hit,size_t end,const char *font,tg_visual_cursor *cursor) {
+    int prefer=tg_vector_text_requested();
+    if(prefer&&tg_vector_text(text,scale,tg_text_get_active_dpi(),width,height,c,clip,x,y,rgb,byte,pixel,hit,end,font,cursor)==TG_OK) return TG_OK;
+    int rc=platform_native(text,scale,width,height,c,clip,x,y,rgb,byte,pixel,hit,end,font,cursor);
+    if(rc==TG_OK||prefer) return rc;
+    return tg_vector_text(text,scale,tg_text_get_active_dpi(),width,height,c,clip,x,y,rgb,byte,pixel,hit,end,font,cursor);
+}
+const char *tg_text_native_backend(void) {
+    const char *platform=platform_backend();
+    return tg_vector_text_available()&&(tg_vector_text_requested()||!strcmp(platform,"bitmap"))?"vector":platform;
+}
 int tg_text_native_measure(const char *text,int scale,int *w,int *h) {
     if(!w||!h) return TG_ERROR;
     return native(text,scale,w,h,NULL,(tg_rect){0,0,0,0},0,0,0,NULL,NULL,0,0,NULL,NULL);
@@ -563,10 +577,10 @@ int tg_text_native_enabled(void) {
 #ifdef _WIN32
     char value[8];
     DWORD n=GetEnvironmentVariableA("TKGPU_NATIVE_TEXT",value,sizeof value);
-    return n==1&&value[0]=='1';
+    return n==0?(tg_vector_text_available()||strcmp(platform_backend(),"bitmap")):(n==1&&value[0]=='1');
 #else
     const char *s=getenv("TKGPU_NATIVE_TEXT");
-    return s&&strcmp(s,"1")==0;
+    return s?strcmp(s,"1")==0:(tg_vector_text_available()||strcmp(platform_backend(),"bitmap"));
 #endif
 }
 

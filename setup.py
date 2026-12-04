@@ -99,6 +99,12 @@ class CMakeBuild(build_ext):
         shutil.copy2(lib, pkg_out / dest_lib_name)
         if acc is not None:
             shutil.copy2(acc, pkg_out / acc.name)
+        # The embedded outline font and rasterizer keep their own licenses.
+        for name in ("THIRD_PARTY_NOTICES.md", "third_party/stb/LICENSE",
+                     "third_party/noto/LICENSE", "third_party/font-sources.json"):
+            target = pkg_out / "licenses" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / name, target)
 
     def copy_extensions_to_source(self):
         pass

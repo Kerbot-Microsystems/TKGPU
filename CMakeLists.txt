@@ -20,7 +20,7 @@ set(TKGPU_CORE
   src/render/raster/TKGPUClip.C src/render/raster/TKGPUStroke.C src/render/raster/TKGPUEllipse.C
   src/render/raster/TKGPUPixelBlend.C src/render/image/TKGPUImageBlit.C src/render/image/TKGPUPhoto.C
   src/render/effects/TKGPUEffects.C src/render/scene3d/TKGPUViewport3D.C src/render/gpu/TKGPUGpu3D.C src/render/svg/TKGPUSvg.C
-  src/render/text/TKGPUFallbackFont.C src/render/text/TKGPUTextRaster.C src/render/text/TKGPUTextLayout.C src/render/text/TKGPUNativeText.C src/render/text/TKGPULegacyUnicode.C src/render/text/TKGPUCoreText.C
+  src/render/text/TKGPUVectorText.C src/render/text/TKGPUFallbackFont.C src/render/text/TKGPUTextRaster.C src/render/text/TKGPUTextLayout.C src/render/text/TKGPUNativeText.C src/render/text/TKGPULegacyUnicode.C src/render/text/TKGPUCoreText.C
   src/widgets/image/TKGPUImageRegistry.C src/widgets/image/TKGPUImageCommands.C
   src/widgets/canvas/TKGPUCanvasItems.C src/widgets/canvas/TKGPUCanvasPaint.C src/widgets/canvas/TKGPUCanvasCommands.C
   src/widgets/ttk/TKGPUStyle.C src/widgets/ttk/TKGPUIndicators.C src/widgets/ttk/TKGPUExtra.C src/widgets/ttk/TKGPUChoice.C src/widgets/ttk/TKGPUNotebook.C src/widgets/ttk/TKGPUToggle.C src/widgets/ttk/TKGPUContainers.C src/widgets/ttk/tree/TKGPUTree.C src/widgets/controls/TKGPUControls.C src/widgets/controls/TKGPUEntry.C
@@ -35,6 +35,19 @@ set(TKGPU_PROGRAMS src/shell/TKGPUShell.C src/platform/win32/TKGPUWinWindow.C
 set_source_files_properties(${TKGPU_CORE} ${TKGPU_PROGRAMS} PROPERTIES LANGUAGE C)
 add_library(tkgpu_core STATIC ${TKGPU_CORE})
 target_include_directories(tkgpu_core PUBLIC include)
+# The trusted outline face is compiled into the core; no runtime GUI/font package
+# and no Python/network dependency is required for this fallback.
+option(TKGPU_VECTOR_TEXT "Build the embedded standalone outline-font fallback" ON)
+if(TKGPU_VECTOR_TEXT)
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/third_party/noto/NotoSans-Regular.ttf" TKGPU_FONT_HEX HEX)
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1,\n" TKGPU_FONT_C "${TKGPU_FONT_HEX}")
+  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/generated/TKGPUEmbeddedFont.H"
+    "static const unsigned char tg_embedded_font[] = {${TKGPU_FONT_C}};\n")
+  target_include_directories(tkgpu_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  target_compile_definitions(tkgpu_core PRIVATE TKGPU_VECTOR_TEXT=1)
+endif()
+
 if(NOT WIN32)
   find_package(Threads REQUIRED)
   target_link_libraries(tkgpu_core PUBLIC Threads::Threads m)
@@ -150,6 +163,20 @@ if(TKGPU_NATIVE_TEXT AND (NOT TKGPU_LEGACY_WINDOWS OR TKGPU_LEGACY_WINDOWS_TARGE
   target_link_libraries(tkgpu_international_text_tests PRIVATE tkgpu_core)
   add_test(NAME international_text COMMAND tkgpu_international_text_tests)
   set_tests_properties(international_text PROPERTIES ENVIRONMENT "TKGPU_NATIVE_TEXT=1")
+endif()
+option(TKGPU_GLES2_RENDERER "Build direct GLES2 scene rendering when available" ON)
+if(TKGPU_GLES2_RENDERER AND UNIX AND NOT APPLE AND NOT ANDROID)
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(TKGPU_GLES2 QUIET IMPORTED_TARGET egl glesv2)
+    if(TKGPU_GLES2_FOUND)
+      set_source_files_properties(src/render/gpu/TKGPUGles2.C PROPERTIES LANGUAGE C)
+      add_library(tkgpu_gles2_renderer STATIC src/render/gpu/TKGPUGles2.C)
+      set_target_properties(tkgpu_gles2_renderer PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+      target_link_libraries(tkgpu_gles2_renderer PUBLIC tkgpu_core PkgConfig::TKGPU_GLES2)
+      target_compile_options(tkgpu_gles2_renderer PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+  endif()
 endif()
 if(TKGPU_LEGACY_WINDOWS AND (NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4))
   message(FATAL_ERROR "Legacy Windows backend requires a 32-bit Windows toolchain")
@@ -346,6 +373,10 @@ elseif(TKGPU_LINUX_X11_ENABLED OR TKGPU_LINUX_WAYLAND_ENABLED)
     if(TKGPU_WAYLAND_HAVE_EGL)
       target_compile_definitions(tkgpu_compat PRIVATE TKGPU_WL_HAVE_EGL=1)
       target_link_libraries(tkgpu_compat PRIVATE PkgConfig::WAYLAND_EGL)
+      if(TARGET tkgpu_gles2_renderer)
+        target_compile_definitions(tkgpu_compat PRIVATE TKGPU_WL_DIRECT_GLES2=1)
+        target_link_libraries(tkgpu_compat PRIVATE tkgpu_gles2_renderer)
+      endif()
     endif()
     find_library(TKGPU_RT_LIB rt)
     if(TKGPU_RT_LIB)
@@ -869,3 +900,36 @@ if(TKGPU_REFERENCE_STUBS)
     endif()
   endforeach()
 endif()
+
+if(TKGPU_VECTOR_TEXT)
+  set_source_files_properties(tests/render/TKGPUVectorTextTests.C PROPERTIES LANGUAGE C)
+  add_executable(tkgpu_vector_text_tests tests/render/TKGPUVectorTextTests.C)
+  target_link_libraries(tkgpu_vector_text_tests PRIVATE tkgpu_core)
+  add_test(NAME vector_text COMMAND tkgpu_vector_text_tests)
+  set_tests_properties(vector_text PROPERTIES ENVIRONMENT "TKGPU_NATIVE_TEXT=1;TKGPU_TEXT_BACKEND=vector")
+endif()
+
+if(TARGET tkgpu_gles2_renderer)
+  set_source_files_properties(tests/render/TKGPUGles2Tests.C PROPERTIES LANGUAGE C)
+  add_executable(tkgpu_gles2_tests tests/render/TKGPUGles2Tests.C)
+  target_link_libraries(tkgpu_gles2_tests PRIVATE tkgpu_gles2_renderer)
+  add_test(NAME gles2_pixels COMMAND tkgpu_gles2_tests)
+  set_tests_properties(gles2_pixels PROPERTIES SKIP_RETURN_CODE 77
+    ENVIRONMENT "EGL_PLATFORM=surfaceless;LIBGL_ALWAYS_SOFTWARE=1;TKGPU_NATIVE_TEXT=1;TKGPU_TEXT_BACKEND=vector")
+endif()
+if(TKGPU_VECTOR_TEXT)
+  add_test(NAME vector_default COMMAND tkgpu_vector_text_tests)
+  set_tests_properties(vector_default PROPERTIES ENVIRONMENT "TKGPU_TEXT_BACKEND=vector")
+endif()
+if(Python3_Interpreter_FOUND AND NOT CMAKE_CROSSCOMPILING)
+  add_test(NAME font_vendor_integrity COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/host/TKGPUFontVendorTests.py")
+endif()
+# Original geometry/pixel goldens explicitly exercise the retained 5x7 profile.
+# Dedicated international/vector tests exercise production quality text instead.
+get_property(TKGPU_ALL_TESTS DIRECTORY PROPERTY TESTS)
+foreach(TKGPU_CASE IN LISTS TKGPU_ALL_TESTS)
+  get_property(TKGPU_CASE_ENV TEST "${TKGPU_CASE}" PROPERTY ENVIRONMENT)
+  if(NOT TKGPU_CASE STREQUAL "vector_default" AND NOT "${TKGPU_CASE_ENV}" MATCHES "TKGPU_NATIVE_TEXT=")
+    set_property(TEST "${TKGPU_CASE}" APPEND PROPERTY ENVIRONMENT "TKGPU_NATIVE_TEXT=0")
+  endif()
+endforeach()

@@ -253,6 +253,9 @@ static int wl_open(tg_window *w) {
     {
         const char *gp = getenv("TKGPU_GPU_PRESENT");
         n->gpu_present_enabled = (gp && *gp && strcmp(gp, "0") != 0) ? 1 : 0;
+        const char *gr=getenv("TKGPU_GPU_RASTER");
+        w->gpu_raster_enabled=gr&&!strcmp(gr,"1");
+        if(w->gpu_raster_enabled)n->gpu_present_enabled=1;
     }
     tg_wl_output_recompute_scale(n);
     return 1;
@@ -346,10 +349,18 @@ static int wl_poll_native(tg_window *w) {
         uint64_t begin = 0, end = 0;
         (void)tg_clock_now(&begin);
         (void)tg_window_select(w, n->pixel_w, n->pixel_h);
-        int changed = tg_window_refresh(w, n->pixel_w, n->pixel_h);
-        if(changed || n->force_full_upload) {
-            int ok = 0;
-            if(n->gpu_present_enabled) {
+        int direct=0;
+        if(w->gpu_raster_enabled&&!w->gpu_raster_failed) {
+            direct=tg_wl_egl_raster(n);
+            if(direct<0)w->gpu_raster_failed=1;
+            if(direct<=0) { w->gpu_raster_active=0;w->dirty=1; }
+        }
+        int changed = direct>0?0:tg_window_refresh(w, n->pixel_w, n->pixel_h);
+        if(direct>0) { painted=1;n->force_full_upload=0; }
+
+        if(changed || n->force_full_upload || direct>0) {
+            int ok = direct>0;
+            if(!ok && n->gpu_present_enabled) {
                 ok = tg_wl_egl_present(n, w->canvas);
                 if(ok) {
                     w->gpu_present_active = 1;

@@ -127,12 +127,20 @@ int tg_window_command(Tcl_Interp *i,size_t n,char **a) {
     if(!strcmp(a[0],"tkgpu::raster_backend")) {
         tg_window *w=Tk_MainWindow(i);
         if(n!=1||!w) return error(i);
+        #ifdef _WIN32
         return tg_set_result(i,w->gpu_raster_active?"d3d11-hardware":"cpu",TG_OK);
+#else
+        return tg_set_result(i,w->gpu_raster_active?"gles2":"cpu",TG_OK);
+#endif
     }
     if(!strcmp(a[0],"tkgpu::present_backend")) {
         tg_window *w=Tk_MainWindow(i);
         if(n!=1||!w) return error(i);
+        #ifdef _WIN32
         return tg_set_result(i,w->gpu_present_active?"d3d11-hardware":"cpu",TG_OK);
+#else
+        return tg_set_result(i,w->gpu_present_active?"egl-gles2":"cpu",TG_OK);
+#endif
     }
     if(!strcmp(a[0],"tkgpu::window_backend")) {
         tg_window *w=Tk_MainWindow(i);

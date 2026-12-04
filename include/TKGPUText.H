@@ -1,8 +1,10 @@
 #ifndef TKGPU_TEXT_H
 #define TKGPU_TEXT_H
 #include "TKGPURuntime.H"
-/* Built-in 5x7 fallback, Latin and Russian/Ukrainian Cyrillic letters, digits/basic punctuation.
-   Lowercase maps to uppercase; unsupported scalars display '?'. */
+/* Quality text uses platform shaping, with an embedded antialiased outline
+   fallback for simple LTR scripts. TKGPU_TEXT_BACKEND=vector prefers the latter.
+   TKGPU_NATIVE_TEXT=0 explicitly retains the compact uppercase 5x7 emergency
+   profile. Unsupported scripts need a platform shaper or a user font pack. */
 int tg_text_measure(const char *text,int scale,int *width,int *height);
 void tg_text_draw(tg_canvas *c,tg_rect clip,int x,int y,const char *text,int scale,uint32_t rgb);
 /* Native shaping/mask path. TG_ERROR means unavailable or unsupported text.

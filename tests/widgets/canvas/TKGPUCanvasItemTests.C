@@ -127,6 +127,21 @@ int main(void) {
     CHECK(tg_eval(i,".c coords $track")==TG_OK&&!strcmp(tg_result(i),"4 5 36 5"));
     CHECK(tg_eval(i,".c configure -scrollregion {0 0 100 100}; .c scan mark 10 10; .c scan dragto 5 7 2; .c canvasx 0")==TG_OK&&!strcmp(tg_result(i),"10"));
     CHECK(tg_eval(i,".c canvasy 0")==TG_OK&&!strcmp(tg_result(i),"6"));
+    /* Retained spline cache must follow live coordinates and quality changes. */
+    tg_interp *curves=tg_create(); CHECK(curves);
+    tg_ui *curve_ui=tg_interp_ui(curves);
+    CHECK(tg_eval(curves,"canvas .curve; place .curve -x 0 -y 0 -width 40 -height 40; .curve create line 2 30 5 2 25 2 33 30 -smooth 1 -splinesteps 8 -width 2 -fill red")==TG_OK);
+    CHECK(tg_ui_arrange(curve_ui,40,40)==TG_OK);
+    CHECK(tg_ui_paint(curve_ui,c)==TG_OK);
+    uint32_t curve_original[1600]; memcpy(curve_original,tg_canvas_pixels(c),sizeof curve_original);
+    CHECK(tg_ui_paint(curve_ui,c)==TG_OK&&!memcmp(curve_original,tg_canvas_pixels(c),sizeof curve_original));
+    CHECK(tg_eval(curves,".curve coords 1 2 2 15 35 25 35 33 2")==TG_OK);
+    CHECK(tg_ui_paint(curve_ui,c)==TG_OK&&memcmp(curve_original,tg_canvas_pixels(c),sizeof curve_original));
+    CHECK(tg_eval(curves,".curve coords 1 2 30 5 2 25 2 33 30")==TG_OK);
+    CHECK(tg_ui_paint_parallel(curve_ui,c,4,NULL)==TG_OK&&!memcmp(curve_original,tg_canvas_pixels(c),sizeof curve_original));
+    CHECK(tg_eval(curves,".curve itemconfigure 1 -splinesteps 2")==TG_OK);
+    CHECK(tg_ui_paint(curve_ui,c)==TG_OK&&memcmp(curve_original,tg_canvas_pixels(c),sizeof curve_original));
+    tg_destroy(curves);
     tg_canvas_destroy(parallel);
     tg_canvas_destroy(c); tg_destroy(i); puts("retained canvas item checks passed"); return 0;
 }

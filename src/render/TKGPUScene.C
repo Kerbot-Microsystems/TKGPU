@@ -20,21 +20,29 @@
 #include "TKGPUFrameBufferInternal.H"
 #include "effects/TKGPUEffects.H"
 /* IDs remain sorted by insertion order; deletion preserves relative order. */
-typedef struct { const tg_ui *u; size_t count; unsigned order[TG_WIDGET_LIMIT],end[TG_WIDGET_LIMIT]; } plan;
+typedef struct { const tg_ui *u; size_t count; unsigned order[TG_WIDGET_LIMIT],end[TG_WIDGET_LIMIT]; unsigned char shadow[TG_WIDGET_LIMIT]; tg_rect clip[TG_WIDGET_LIMIT]; } plan;
 static unsigned parent_index(const tg_ui *u,tg_id id) {
     size_t l=0,r=u->count;
     while(l<r) { size_t m=l+(r-l)/2; if(u->items[m].id<id) l=m+1; else r=m; }
     return l<u->count&&u->items[l].id==id?(unsigned)l:TG_WIDGET_LIMIT;
 }
-static void append(plan *p,const unsigned *first,const unsigned *next,unsigned k) {
+static void append(plan *p,const unsigned *first,const unsigned *next,unsigned k,tg_rect inherited) {
     for(;k<TG_WIDGET_LIMIT;k=next[k]) {
         size_t at=p->count; p->order[p->count++]=k;
-        append(p,first,next,first[k]); p->end[at]=(unsigned)p->count;
+        p->clip[at]=inherited;
+        tg_rect child_clip=inherited;
+        if(p->u->native_toplevels&&!tg_rect_intersect(inherited,p->u->items[k].rect,&child_clip)) child_clip=(tg_rect){0,0,0,0};
+        append(p,first,next,first[k],child_clip); p->end[at]=(unsigned)p->count;
     }
 }
 static void prepare(plan *p,const tg_ui *u) {
     unsigned first[TG_WIDGET_LIMIT],next[TG_WIDGET_LIMIT];
     p->u=u; p->count=0;
+    memset(p->shadow,0,sizeof p->shadow);
+    for(size_t k=0;k<u->count;k++) if(u->items[k].dialog.enabled&&u->items[k].dialog.shadow) {
+        unsigned shadow=parent_index(u,u->items[k].dialog.shadow);
+        if(shadow<TG_WIDGET_LIMIT)p->shadow[shadow]=1;
+    }
     for(size_t k=0;k<u->count;k++) first[k]=next[k]=TG_WIDGET_LIMIT;
     /* Preserve ID order for ordinary widgets; raised siblings paint last. */
     for(size_t k=u->count;k>1;k--) {
@@ -51,21 +59,10 @@ static void prepare(plan *p,const tg_ui *u) {
             next[index]=*slot; *slot=index;
         }
     }
-    if(u->count) { unsigned root=parent_index(u,u->view_root?u->view_root:1); if(root<TG_WIDGET_LIMIT) append(p,first,next,root); }
+    if(u->count) { unsigned root=parent_index(u,u->view_root?u->view_root:1); if(root<TG_WIDGET_LIMIT) append(p,first,next,root,(tg_rect){-65536,-65536,131072,131072}); }
 }
 /* Tk widgets retain their full geometry even if partly outside their
    parent. Clip drawing, not the widget's layout or requested dimensions. */
-static tg_rect ancestor_clip(const tg_ui *u,const tg_widget *w,tg_rect band) {
-    if(!u->native_toplevels) return band;
-    tg_id root=u->view_root?u->view_root:1;
-    while(w&&w->id!=root) {
-        w=tg_ui_get(u,w->parent);
-        tg_rect q;
-        if(!w||!tg_rect_intersect(band,w->rect,&q)) return (tg_rect){0,0,0,0};
-        band=q;
-    }
-    return band;
-}
 static int paint_range(const plan *p,tg_canvas *c,size_t first,size_t last,size_t bypass,size_t budget) {
     const tg_ui *u=p->u;
     tg_rect band=tg_canvas_render_bounds(c),saved_clip=c->clip;
@@ -81,7 +78,7 @@ static int paint_range(const plan *p,tg_canvas *c,size_t first,size_t last,size_
             tg_rect bounds={0,0,0,0};
             for(size_t j=k;j<end;j++) {
                 const tg_widget *child=&u->items[p->order[j]]; tg_rect q;
-                if(child->kind==TG_MENU||!tg_rect_intersect(ancestor_clip(u,child,band),child->rect,&q)) continue;
+                if(child->kind==TG_MENU||!tg_rect_intersect(p->clip[j],band,&q)||!tg_rect_intersect(q,child->rect,&q)) continue;
                 if(!bounds.w) bounds=q;
                 else {
                     int x=bounds.x<q.x?bounds.x:q.x,y=bounds.y<q.y?bounds.y:q.y;
@@ -114,7 +111,8 @@ static int paint_range(const plan *p,tg_canvas *c,size_t first,size_t last,size_
             }
             k=end-1; continue;
         }
-        tg_rect clip=ancestor_clip(u,w,band);
+        tg_rect clip;
+        if(!tg_rect_intersect(p->clip[k],band,&clip))continue;
         if(!tg_rect_intersect(clip,w->rect,&visible)) continue;
         if(w->kind==TG_MENU||!w->opacity) continue;
         if(u->native_toplevels) { c->clip_active=1; c->clip=visible; }
@@ -140,12 +138,7 @@ static int paint_range(const plan *p,tg_canvas *c,size_t first,size_t last,size_
         if(!w->themed&&w->kind==TG_BUTTON&&u->pressed==w->id) bg=0x23568f;
         if(!w->themed&&w->state==TG_STATE_DISABLED&&w->kind!=TG_TEXT) bg=0x808080;
         int custom_layout=tg_style_layout_paint(u,w,c,bg,fg,(alpha*w->background_alpha+127u)/255u);
-        int is_shadow=0;
-        if(!custom_layout&&w->kind==TG_FRAME) {
-            for(size_t si=0;si<u->count;si++) {
-                if(u->items[si].dialog.enabled&&u->items[si].dialog.shadow==w->id) { is_shadow=1; break; }
-            }
-        }
+        int is_shadow=!custom_layout&&w->kind==TG_FRAME&&p->shadow[p->order[k]];
         if(is_shadow) {
             int layers=8;
             for(int k=0;k<layers;k++) {

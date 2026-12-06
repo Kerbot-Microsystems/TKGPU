@@ -220,7 +220,7 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         if(w->live_resize&&wp!=SIZE_MINIMIZED) UpdateWindow(hwnd);
         return 0;
     case WM_SETFOCUS: tg_window_input(w,TG_FOCUS_IN,0,0,0); return 0;
-    case WM_KILLFOCUS: w->pending_surrogate=0; tg_window_input(w,TG_FOCUS_OUT,0,0,0); return 0;
+    case WM_KILLFOCUS: w->pending_surrogate=0; tg_window_input(w,TG_POINTER_EXIT,0,0,0); tg_window_input(w,TG_FOCUS_OUT,0,0,0); return 0;
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: {
         PAINTSTRUCT ps; HDC dc=BeginPaint(hwnd,&ps); RECT r;

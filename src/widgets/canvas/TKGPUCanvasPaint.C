@@ -89,6 +89,8 @@ static void thick_segment(tg_canvas *c,tg_rect clip,int x0,int y0,int x1,int y1,
     if(!dx&&!dy) { disk(c,clip,x0,y0,width,rgb); return; }
     /* Intersect the strip and its endpoint planes with each scanline.
        A binary-sized interval avoids per-pixel work for long diagonals. */
+    tg_rect bounds={min(x0,x1)-width,min(y0,y1)-width,abs(dx)+2*width+1,abs(dy)+2*width+1},q;
+    if(!tg_rect_intersect(bounds,clip,&q)||!tg_rect_intersect(q,tg_canvas_render_bounds(c),&q)) return;
     double norm2=(double)dx*dx+(double)dy*dy;
     double half=width*0.5;
     double radius=half;
@@ -96,8 +98,6 @@ static void thick_segment(tg_canvas *c,tg_rect clip,int x0,int y0,int x1,int y1,
     double len=max(abs(dx),abs(dy));
     for(int k=0;k<8;k++) len=(len+norm2/len)*0.5;
     double cross=radius*len;
-    tg_rect bounds={min(x0,x1)-width,min(y0,y1)-width,abs(dx)+2*width+1,abs(dy)+2*width+1},q;
-    if(!tg_rect_intersect(bounds,clip,&q)||!tg_rect_intersect(q,tg_canvas_render_bounds(c),&q)) return;
     for(int y=q.y;y<q.y+q.h;y++) {
         double yy=(double)y-y0,lo=q.x-x0,hi=q.x+q.w-1-x0;
         if(dx) {
@@ -116,8 +116,17 @@ static void thick_segment(tg_canvas *c,tg_rect clip,int x0,int y0,int x1,int y1,
         int l=(int)lo,r=(int)hi;
         if(l<lo) l++;
         if(r>hi) r--;
-        if(l<=r) tg_raster_fill(c,clip,(tg_rect){x0+l,y,r-l+1,1},rgb);
+        if(l<=r) {
+            if(c->sink) tg_raster_fill(c,clip,(tg_rect){x0+l,y,r-l+1,1},rgb);
+            else {
+                /* q already includes the item, ancestor and worker-band clip.
+                   Avoid clipping and damage bookkeeping again for every row. */
+                uint32_t *row=c->p+(size_t)y*c->w+x0+l;
+                for(int pixel=0;pixel<=r-l;pixel++)row[pixel]=rgb&0xffffffu;
+            }
+        }
     }
+    if(!c->sink)tg_canvas_mark_damage(c,q.x,q.y,q.w,q.h);
 }
 static unsigned eval_smooth_points(const int *in_pts,unsigned in_count,int closed,int steps,int *out_pts,unsigned max_out) {
     if(in_count<3) {
@@ -167,6 +176,75 @@ static unsigned eval_smooth_points(const int *in_pts,unsigned in_count,int close
         }
     }
     return out;
+}
+/* Per-paint-thread, content-addressed spline cache. No live item pointers and
+   no cross-thread locks: coordinate/type/quality changes invalidate the key.
+   Bounded at about 600 KiB per raster worker, independent of scene size. */
+typedef struct { uint64_t hash; unsigned count,result; int closed,steps; int input[2*TG_LINE_POINTS],output[2*512]; } spline_entry;
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+typedef DWORD (WINAPI *spline_fls_alloc_fn)(void (WINAPI *)(void *));
+typedef void *(WINAPI *spline_fls_get_fn)(DWORD);
+typedef BOOL (WINAPI *spline_fls_set_fn)(DWORD,void *);
+static volatile LONG spline_tls_state;
+static DWORD spline_tls_key=0xffffffffu;
+static spline_fls_get_fn spline_tls_get;
+static spline_fls_set_fn spline_tls_set;
+static void WINAPI spline_tls_free(void *memory) { free(memory); }
+static spline_entry *spline_thread_cache(void) {
+    if(InterlockedCompareExchange(&spline_tls_state,1,0)==0) {
+        HMODULE kernel=GetModuleHandleA("kernel32.dll");
+        spline_fls_alloc_fn alloc=(spline_fls_alloc_fn)GetProcAddress(kernel,"FlsAlloc");
+        spline_tls_get=(spline_fls_get_fn)GetProcAddress(kernel,"FlsGetValue");
+        spline_tls_set=(spline_fls_set_fn)GetProcAddress(kernel,"FlsSetValue");
+        if(alloc&&spline_tls_get&&spline_tls_set)spline_tls_key=alloc(spline_tls_free);
+        InterlockedExchange(&spline_tls_state,2);
+    } else while(InterlockedCompareExchange(&spline_tls_state,2,2)!=2)Sleep(0);
+    /* XP lacks FLS: retain identical uncached drawing, without a new DLL import. */
+    if(spline_tls_key==0xffffffffu)return NULL;
+    spline_entry *cache=spline_tls_get(spline_tls_key);
+    if(!cache) {
+        cache=calloc(128,sizeof *cache);
+        if(cache&&!spline_tls_set(spline_tls_key,cache)){free(cache);return NULL;}
+    }
+    return cache;
+}
+#else
+#include <pthread.h>
+static pthread_once_t spline_tls_once=PTHREAD_ONCE_INIT;
+static pthread_key_t spline_tls_key;
+static int spline_tls_ready;
+static void spline_tls_init(void) { spline_tls_ready=pthread_key_create(&spline_tls_key,free)==0; }
+static spline_entry *spline_thread_cache(void) {
+    pthread_once(&spline_tls_once,spline_tls_init);
+    if(!spline_tls_ready)return NULL;
+    spline_entry *cache=pthread_getspecific(spline_tls_key);
+    if(!cache) {
+        cache=calloc(128,sizeof *cache);
+        if(cache&&pthread_setspecific(spline_tls_key,cache)){free(cache);return NULL;}
+    }
+    return cache;
+}
+#endif
+static const int *cached_smooth_points(const int *points,unsigned count,int closed,int steps,int *fallback,unsigned *result) {
+    spline_entry *cache=spline_thread_cache();
+    if(cache&&count>=3&&count<=TG_LINE_POINTS) {
+        uint64_t hash=1469598103934665603ull;
+        for(unsigned k=0;k<2*count;k++) { hash^=(uint32_t)points[k]; hash*=1099511628211ull; }
+        hash^=(uint64_t)(unsigned)closed<<32;hash^=(unsigned)steps;
+        hash^=hash>>33;hash*=0xff51afd7ed558ccdull;hash^=hash>>33;
+        spline_entry *entry=&cache[hash%128];
+        if(entry->count!=count||entry->hash!=hash||entry->closed!=closed||entry->steps!=steps||memcmp(entry->input,points,2*count*sizeof *points)) {
+            entry->result=eval_smooth_points(points,count,closed,steps,entry->output,512);
+            memcpy(entry->input,points,2*count*sizeof *points);
+            entry->hash=hash;entry->closed=closed;entry->steps=steps;entry->count=count;
+        }
+        *result=entry->result;return entry->output;
+    }
+    *result=eval_smooth_points(points,count,closed,steps,fallback,512);return fallback;
 }
 static void paint_filled_polygon(tg_canvas *c,tg_rect clip,const int *pts,unsigned count,int ox,int oy,uint32_t rgb) {
     if(count<3) return;
@@ -300,8 +378,7 @@ int tg_canvas_items_paint(const tg_ui *u,const tg_widget *w,tg_canvas *c) {
             int smooth_pts[2*512];
             const int *pts=p->points; unsigned pcnt=p->point_count;
             if(p->smooth&&pcnt>=3) {
-                pcnt=eval_smooth_points(p->points,p->point_count,1,p->splinesteps?p->splinesteps:8,smooth_pts,512);
-                pts=smooth_pts;
+                pts=cached_smooth_points(p->points,p->point_count,1,p->splinesteps?p->splinesteps:8,smooth_pts,&pcnt);
             }
             if(p->has_fill&&pcnt>=3) {
                 paint_filled_polygon(c,w->rect,pts,pcnt,x,y,p->fill);
@@ -321,8 +398,7 @@ int tg_canvas_items_paint(const tg_ui *u,const tg_widget *w,tg_canvas *c) {
                 int smooth_pts[2*512];
                 const int *pts=p->points; unsigned pcnt=p->point_count;
                 if(p->smooth&&pcnt>=3) {
-                    pcnt=eval_smooth_points(p->points,p->point_count,0,p->splinesteps?p->splinesteps:8,smooth_pts,512);
-                    pts=smooth_pts;
+                    pts=cached_smooth_points(p->points,p->point_count,0,p->splinesteps?p->splinesteps:8,smooth_pts,&pcnt);
                 }
                 int width=p->width?(int)p->width:1;
                 for(unsigned j=1;j<pcnt;j++) {

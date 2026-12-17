@@ -11,6 +11,7 @@ struct TKGPUOpaqueWindow {
     void *native;
     void *icon_small,*icon_big;
     int alive,dirty,layout_dirty,mouse_tracking,grabbed,override_redirect,live_resize;
+    int resize_pending,modal_pumping;
     unsigned dpi;
     int dpi_override;
     const void *backend_ops;
@@ -101,5 +102,6 @@ void *tg_window_child_host(tg_window *,tg_id);
 void tg_window_sync_child_hosts(tg_window *);
 #endif
 int tg_window_dispatch_close(tg_window *);
+int tg_modal_dispatch_allowed(void);
 int tg_pump_modal_events(void);
 #endif

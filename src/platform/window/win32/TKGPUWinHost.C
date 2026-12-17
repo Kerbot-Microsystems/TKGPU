@@ -45,18 +45,43 @@ static const WCHAR classname[]=L"TKGPU.Preview.MainWindow.Unicode";
 #ifndef TG_MODAL_TIMER_ID
 #define TG_MODAL_TIMER_ID ((UINT_PTR)0x54475055u)
 #endif
+static int tg_win_attached(HWND hwnd,tg_window *w) {
+    return (tg_window *)(LONG_PTR)TG_GETUSER(hwnd,GWLP_USERDATA)==w && w->alive;
+}
 static void tg_win_pump_modal_frame(HWND hwnd,tg_window *w) {
-    if(!w||!w->alive) return;
-    int worked=tg_pump_modal_events();
-    if(w->interp) {
-        int drained=0;
-        while(drained<1024&&tg_interp_dispatch_input(w->interp)) { drained++; worked=1; }
+    if(!w||!w->alive||w->modal_pumping) return;
+    w->modal_pumping=1;
+    int worked=0;
+    if(w->resize_pending) {
+        RECT r;
+        w->resize_pending=0;
+        if(GetClientRect(hwnd,&r)&&r.right>0&&r.bottom>0) {
+            w->dirty=w->layout_dirty=1;
+            tg_window_input(w,TG_CONFIGURE,r.right,r.bottom,0);
+            worked=1;
+        }
     }
+    /* Bound callback work per modal frame. A callback can close the
+       window or start another nested message loop. */
+    DWORD start=GetTickCount();
+    /* Direct Win32 calls may arrive outside Tcl_DoOneEvent, without
+       the interpreter thread state needed by Python callbacks. */
+    int can_dispatch=tg_modal_dispatch_allowed();
+    for(int n=0;can_dispatch&&n<32&&w->interp;n++) {
+        int dispatched=tg_interp_dispatch_input(w->interp);
+        if(!tg_win_attached(hwnd,w)) return;
+        if(!dispatched) break;
+        worked=1;
+        if(GetTickCount()-start>=6) break;
+    }
+    if(can_dispatch&&GetTickCount()-start<6) worked|=tg_pump_modal_events();
+    if(!tg_win_attached(hwnd,w)) return;
     if(worked||w->dirty||w->layout_dirty) {
         w->dirty=1;
         InvalidateRect(hwnd,NULL,FALSE);
         UpdateWindow(hwnd);
     }
+    if(tg_win_attached(hwnd,w)) w->modal_pumping=0;
 }
 static HICON framework_icon(int width,int height) {
     MEMORY_BASIC_INFORMATION region;
@@ -171,21 +196,21 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         /* Never publish an old asynchronous frame during the native modal
            resize loop; drive live animations at 60 FPS via a Win32 timer. */
         if(w->renderer) { tg_async_destroy(w->renderer); w->renderer=NULL; }
-        SetTimer(hwnd,TG_MODAL_TIMER_ID,16,NULL);
+        if(!SetTimer(hwnd,TG_MODAL_TIMER_ID,16,NULL)) w->live_resize=0;
         return 0;
     case WM_EXITSIZEMOVE: {
         KillTimer(hwnd,TG_MODAL_TIMER_ID);
-        w->live_resize=0; w->dirty=w->layout_dirty=1;
+        w->live_resize=0;
+        w->resize_pending=0;
+        w->dirty=w->layout_dirty=1;
         RECT cr;
-        if(GetClientRect(hwnd,&cr)&&cr.right>0&&cr.bottom>0) {
+        if(GetClientRect(hwnd,&cr)&&cr.right>0&&cr.bottom>0)
             tg_window_input(w,TG_CONFIGURE,cr.right,cr.bottom,0);
-        }
-        (void)tg_pump_modal_events();
-        if(w->interp) {
-            int drained=0;
-            while(drained<1024&&tg_interp_dispatch_input(w->interp)) drained++;
-        }
-        InvalidateRect(hwnd,NULL,FALSE); UpdateWindow(hwnd); return 0;
+        /* The regular loop resumes now. Never recursively drain application
+           callbacks while the OS is returning control to the user. */
+        InvalidateRect(hwnd,NULL,FALSE);
+        UpdateWindow(hwnd);
+        return 0;
     }
     case WM_ENTERMENULOOP:
         SetTimer(hwnd,TG_MODAL_TIMER_ID,16,NULL);
@@ -199,25 +224,27 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
             return 0;
         }
         break;
+    case WM_WINDOWPOSCHANGING: {
+        WINDOWPOS *pos=(WINDOWPOS *)lp;
+        /* A retained scene is reflowed as a whole. Copying the old client
+           bits to the new origin leaves a second frame during maximize. */
+        if(pos && !(pos->flags&SWP_NOSIZE)) pos->flags|=SWP_NOCOPYBITS;
+        break;
+    }
     case WM_SIZE:
-        if(wp!=SIZE_MINIMIZED) {
-            tg_window_input(w,TG_CONFIGURE,LOWORD(lp),HIWORD(lp),0);
-            if(w->interp) {
-                int drained=0;
-                while(drained<1024&&tg_interp_dispatch_input(w->interp)) drained++;
-            }
-            if(w->live_resize) {
-                /* Pump due after-timers right after <Configure> so animated
-                   canvases redraw live data immediately instead of clearing. */
-                (void)tg_pump_modal_events();
-                if(w->interp) {
-                    int drained=0;
-                    while(drained<1024&&tg_interp_dispatch_input(w->interp)) drained++;
-                }
-            }
+        if(wp==SIZE_MINIMIZED) {
+            w->resize_pending=0;
+            return 0;
         }
-        w->dirty=1; InvalidateRect(hwnd,NULL,FALSE);
-        if(w->live_resize&&wp!=SIZE_MINIMIZED) UpdateWindow(hwnd);
+        if(w->live_resize) {
+            /* The timer samples the latest client rectangle once per frame. */
+            w->resize_pending=1;
+            return 0;
+        }
+        w->dirty=w->layout_dirty=1;
+        tg_window_input(w,TG_CONFIGURE,LOWORD(lp),HIWORD(lp),0);
+        InvalidateRect(hwnd,NULL,FALSE);
+        if(w->canvas&&w->interp&&IsWindowVisible(hwnd)) UpdateWindow(hwnd);
         return 0;
     case WM_SETFOCUS: tg_window_input(w,TG_FOCUS_IN,0,0,0); return 0;
     case WM_KILLFOCUS: w->pending_surrogate=0; tg_window_input(w,TG_POINTER_EXIT,0,0,0); tg_window_input(w,TG_FOCUS_OUT,0,0,0); return 0;
@@ -250,7 +277,8 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
                 if(gpu<0) w->gpu_present_failed=1;
             }
 #endif
-            if((w->live_resize||w->dirty)&&r.right>0&&r.bottom>0) {
+            if((w->live_resize||w->dirty||tg_canvas_width(w->canvas)!=r.right||
+                tg_canvas_height(w->canvas)!=r.bottom)&&r.right>0&&r.bottom>0) {
                 tg_ui *u=tg_interp_ui(w->interp);
                 int rc=tg_window_select(w,r.right,r.bottom)?TG_OK:TG_ERROR;
                 if(rc==TG_OK&&(tg_canvas_width(w->canvas)!=r.right||tg_canvas_height(w->canvas)!=r.bottom))

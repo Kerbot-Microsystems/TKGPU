@@ -95,6 +95,10 @@ int Tcl_DoOneEvent(int flags) {
 /* Pump due after-timers, queued thread events and idle callbacks while Win32
    is inside a modal WM_ENTERSIZEMOVE or WM_ENTERMENULOOP loop (when s->busy==1).
    Never calls tg_window_dispatch() to avoid recursive PeekMessage/DispatchMessage. */
+int tg_modal_dispatch_allowed(void) {
+    tg_notifier *s=tg_notifier_get(0);
+    return s && s->busy;
+}
 int tg_pump_modal_events(void) {
     tg_notifier *s=tg_notifier_get(0);
     if(!s||!s->queue) return 0;

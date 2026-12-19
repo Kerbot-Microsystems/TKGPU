@@ -8,6 +8,8 @@
   <strong>Independent C99 Tcl/Tk-compatible runtime, retained UI/Canvas engine, and software/GPU rasterizer</strong>
 </p>
 
+[Windows 3.1 experimental GDI canvas demo](examples/win16/README.md)
+
 ---
 
 > **Experimental Status:** TKGPU is an independent, original C99 implementation targeting Tcl/Tk 8.6 semantics and the `_tkinter` C ABI. It is **not** a fork of Tcl/Tk, does not link against stock Tcl/Tk at runtime, and is not yet a complete drop-in replacement for full Tcl/Tk.

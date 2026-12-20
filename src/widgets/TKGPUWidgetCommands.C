@@ -180,7 +180,15 @@ static int common_option(tg_ui *u,tg_widget *w,const char *key,const char *value
     if(!strcmp(key,"-justify")) { const char *names[]={"left","center","right"}; for(int k=0;k<3;k++) if(!strcmp(value,names[k])) { w->justify=k; return TG_OK; } return TG_ERROR; }
     if(!strcmp(key,"-anchor")) { int v=anchor(value); if(!v) return TG_ERROR; w->text_anchor=v; return TG_OK; }
     if(!strcmp(key,"-wraplength")) return dim(value,&w->wraplength)?TG_OK:TG_ERROR;
-    if(!strcmp(key,"-insertbackground")||!strcmp(key,"-selectbackground")||!strcmp(key,"-selectforeground")||!strcmp(key,"-inactiveselectbackground")||!strcmp(key,"-readonlybackground")||!strcmp(key,"-disabledbackground")||!strcmp(key,"-selectcolor")) { uint32_t c; if(*value&&!color(value,&c)) return TG_ERROR; return TG_OK; }
+    if(!strcmp(key,"-selectbackground")||!strcmp(key,"-selectforeground")) {
+        uint32_t rgb=0;
+        if(*value&&!color(value,&rgb)) return TG_ERROR;
+        /* Packed RGB plus a presence bit so explicit black is preserved. */
+        uint32_t *slot=!strcmp(key,"-selectbackground")?&w->selection_bg:&w->selection_fg;
+        *slot=*value?(rgb&0xffffffu)|0x1000000u:0;
+        return TG_OK;
+    }
+    if(!strcmp(key,"-insertbackground")||!strcmp(key,"-inactiveselectbackground")||!strcmp(key,"-readonlybackground")||!strcmp(key,"-disabledbackground")||!strcmp(key,"-selectcolor")) { uint32_t c; if(*value&&!color(value,&c)) return TG_ERROR; return TG_OK; }
     if(!strcmp(key,"-insertborderwidth")||!strcmp(key,"-selectborderwidth")||!strcmp(key,"-insertwidth")||!strcmp(key,"-insertofftime")||!strcmp(key,"-insertontime")) { int v; if(!dim(value,&v)) return TG_ERROR; return TG_OK; }
     if(!strcmp(key,"-insertunfocussed")||!strcmp(key,"-tabstyle")||!strcmp(key,"-blockcursor")||!strcmp(key,"-setgrid")||!strcmp(key,"-startline")||!strcmp(key,"-endline")||!strcmp(key,"-indicatoron")) return TG_OK;
     if(w->kind==TG_TEXT&&!strcmp(key,"-wrap")) {
@@ -285,6 +293,7 @@ static void common_apply(tg_ui *u,tg_widget *w,const tg_widget *opt) {
     w->validate_mode=opt->validate_mode;
     strcpy(w->validate_command,opt->validate_command); strcpy(w->invalid_command,opt->invalid_command);
     strcpy(w->image_name,opt->image_name); strcpy(w->show,opt->show); strcpy(w->cursor_name,opt->cursor_name); w->exportselection=opt->exportselection; w->takefocus=opt->takefocus;
+    w->selection_bg=opt->selection_bg; w->selection_fg=opt->selection_fg;
     w->active_bg=opt->active_bg; w->active_fg=opt->active_fg; w->disabled_fg=opt->disabled_fg; w->has_active_bg=opt->has_active_bg; w->has_active_fg=opt->has_active_fg; w->has_disabled_fg=opt->has_disabled_fg;
     w->highlight_width=opt->highlight_width; w->highlight_color=opt->highlight_color; w->highlight_background=opt->highlight_background; w->has_highlight_color=opt->has_highlight_color; w->has_highlight_background=opt->has_highlight_background;
     strcpy(w->font,opt->font); strcpy(w->font_spec,opt->font_spec); w->text_anchor=opt->text_anchor; w->justify=opt->justify; w->wraplength=opt->wraplength; w->text_padx=opt->text_padx; w->text_pady=opt->text_pady; w->has_ttk_padding=opt->has_ttk_padding; memcpy(w->ttk_padding,opt->ttk_padding,sizeof w->ttk_padding);
@@ -658,8 +667,13 @@ static int widget_cget_value(const tg_ui *u,const tg_widget *w,const char *name,
     if(!strcmp(name,"-justify")) return out(b,cap,w->justify==1?"center":w->justify==2?"right":"left",TG_OK);
     if(!strcmp(name,"-wraplength")) { snprintf(b,cap,"%d",w->wraplength); return TG_OK; }
     if(!strcmp(name,"-insertbackground")) return out(b,cap,"#ffffff",TG_OK);
-    if(!strcmp(name,"-selectbackground")) return out(b,cap,"#0078d7",TG_OK);
-    if(!strcmp(name,"-selectforeground")) return out(b,cap,"#ffffff",TG_OK);
+    if(!strcmp(name,"-selectbackground")||!strcmp(name,"-selectforeground")) {
+        int bg=!strcmp(name,"-selectbackground");
+        uint32_t value=bg?w->selection_bg:w->selection_fg;
+        if(!value) return out(b,cap,bg?(w->kind==TG_LISTBOX||tg_choice_kind(w->kind)?"#397bc4":"#0078d7"):"#ffffff",TG_OK);
+        snprintf(b,cap,"#%06lx",(unsigned long)(value&0xffffffu));
+        return TG_OK;
+    }
     if(w->kind==TG_TEXT&&!strcmp(name,"-wrap")) return out(b,cap,w->wrap==0?"none":w->wrap==2?"word":"char",TG_OK);
     if(!strcmp(name,"-borderwidth")||!strcmp(name,"-bd")) { snprintf(b,cap,"%d",w->border_width); return TG_OK; }
     if(!strcmp(name,"-relief")) {
@@ -739,6 +753,8 @@ static int tg_widget_supports_option(const tg_widget *w,const char *opt) {
         return w->kind==TG_LABEL||w->kind==TG_BUTTON||tg_toggle_kind(w->kind)||w->kind==TG_MENUBUTTON;
     }
     if(!strcmp(opt,"-show")) return w->kind==TG_ENTRY;
+    if((w->kind==TG_LISTBOX||tg_choice_kind(w->kind))&&
+       (!strcmp(opt,"-selectbackground")||!strcmp(opt,"-selectforeground"))) return 1;
     if(!strcmp(opt,"-insertbackground")||!strcmp(opt,"-selectbackground")||!strcmp(opt,"-selectforeground")) {
         return w->kind==TG_ENTRY||w->kind==TG_TEXT;
     }

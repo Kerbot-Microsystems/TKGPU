@@ -195,11 +195,11 @@ void tg_listbox_paint(const tg_widget *w,tg_canvas *c,uint32_t fg) {
     for(int k=top;k<s->count&&k-top<vis;k++) {
         tg_rect line={inner.x,inner.y+(k-top)*h,inner.w,h};
         if(line.y+line.h>inner.y+inner.h) break;
-        if(s->items[k].selected) tg_raster_fill(c,inner,line,0x397bc4);
+        if(s->items[k].selected) tg_raster_fill(c,inner,line,w->selection_bg?(w->selection_bg&0xffffffu):0x397bc4);
         tg_rect text_clip={line.x+4,line.y,line.w>8?line.w-8:0,line.h};
         tg_rect clipped;
         if(text_clip.w>0&&tg_rect_intersect(inner,text_clip,&clipped)) {
-            uint32_t ink=s->items[k].selected?0xffffff:fg;
+            uint32_t ink=s->items[k].selected?(w->selection_fg?(w->selection_fg&0xffffffu):0xffffff):fg;
             if(use_native) {
                 int tw=0,th=0;
                 int ty=line.y+1;

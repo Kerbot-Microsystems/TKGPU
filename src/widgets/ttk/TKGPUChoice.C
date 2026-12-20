@@ -153,7 +153,17 @@ int tg_choice_step(tg_widget *w,int direction) {
 void tg_choice_paint(const tg_widget *w,tg_canvas *c,uint32_t fg) {
     tg_rect r=w->rect; if(r.w<12||r.h<8) return;
     int x=r.x+r.w-11,y=r.y+r.h/2;
-    tg_raster_fill(c,r,(tg_rect){x-2,r.y,13,r.h},0x96a6ba);
+    if(w->relief==2&&w->border_width>=2&&r.w>=22&&r.h>=16) {
+        tg_rect key={r.x+r.w-19,r.y+2,17,r.h-4};
+        tg_raster_fill(c,r,key,w->bg);
+        tg_raster_outline(c,r,key,fg);
+        tg_raster_line(c,r,key.x,key.y,key.x+16,key.y,0xffffff);
+        tg_raster_line(c,r,key.x,key.y,key.x,key.y+key.h-1,0xffffff);
+        if(w->kind!=TG_SPINBOX) {
+            for(int i=0;i<5;i++) tg_raster_line(c,r,x-4+i,y-2+i,x+4-i,y-2+i,fg);
+            return;
+        }
+    } else tg_raster_fill(c,r,(tg_rect){x-2,r.y,13,r.h},0x96a6ba);
     if(w->kind==TG_SPINBOX) {
         tg_raster_line(c,r,x,y-3,x+4,y-6,fg);
         tg_raster_line(c,r,x+4,y-6,x+8,y-3,fg);
@@ -278,14 +288,14 @@ void tg_choice_popup_paint(const tg_ui *u,tg_canvas *c) {
     if(!w) return;
     int n=rows(u,w,&r); if(!n) return;
     int count=scan(w,-1,NULL,NULL),top=limit(u->choice_top,0,count>n?count-n:0);
-    tg_raster_fill(c,r,r,0xf0f2f5); tg_raster_outline(c,r,r,0x61768c);
+    tg_raster_fill(c,r,r,w->bg); tg_raster_outline(c,r,r,0x61768c);
     const char *cur=w->choices; char item[256]; int index=0,row=tg_text_row_height(20);
     while(index<top+n&&tg_list_next(&cur,item,sizeof item)>0) {
         if(index>=top) {
             tg_rect line={r.x,r.y+(index-top)*row,r.w,row};
             int active=index==u->choice_active;
-            if(active) tg_raster_fill(c,r,line,0x397bc4);
-            tg_text_draw_row(c,line,line.x+4,item,active?0xffffff:0x101b2b);
+            if(active) tg_raster_fill(c,r,line,w->selection_bg?(w->selection_bg&0xffffffu):0x397bc4);
+            tg_text_draw_row(c,line,line.x+4,item,active?(w->selection_fg?(w->selection_fg&0xffffffu):0xffffff):(w->explicit_fg?w->fg:0x101b2b));
         }
         index++;
     }

@@ -135,7 +135,9 @@ static int paint_range(const plan *p,tg_canvas *c,size_t first,size_t last,size_
         if(w->state==TG_STATE_DISABLED&&w->has_disabled_fg) fg=w->disabled_fg;
         unsigned alpha=w->color_alpha;
         tg_style_colors_alpha(u,w,&bg,&fg,&alpha);
-        if(!w->themed&&w->kind==TG_BUTTON&&u->pressed==w->id) bg=0x23568f;
+        int pressed_bevel=w->kind==TG_BUTTON&&w->relief==1&&w->border_width&&
+                          u->pressed==w->id&&w->state!=TG_STATE_DISABLED;
+        if(!w->themed&&w->kind==TG_BUTTON&&u->pressed==w->id&&!pressed_bevel) bg=0x23568f;
         if(!w->themed&&w->state==TG_STATE_DISABLED&&w->kind!=TG_TEXT) bg=0x808080;
         int custom_layout=tg_style_layout_paint(u,w,c,bg,fg,(alpha*w->background_alpha+127u)/255u);
         int is_shadow=!custom_layout&&w->kind==TG_FRAME&&p->shadow[p->order[k]];
@@ -196,6 +198,7 @@ static int paint_range(const plan *p,tg_canvas *c,size_t first,size_t last,size_
                     if((w->relief==3||w->relief==4)&&b>=((limit+1)/2)) inset=!inset;
                     light=inset?shadow:bright; dark=inset?bright:shadow;
                 }
+                if(pressed_bevel) { uint32_t swap=light; light=dark; dark=swap; }
                 if(w->relief==5) light=dark=fg;
                 tg_raster_fill(c,w->rect,(tg_rect){r.x,r.y,r.w,1},light);
                 tg_raster_fill(c,w->rect,(tg_rect){r.x,r.y,1,r.h},light);

@@ -1,0 +1,33 @@
+CLD
+LDA #$00
+STA $F0
+LDA #$10
+STA $F1
+LDA #$00
+LDX #$00
+clear:
+STA $6000,X
+INX
+BNE clear
+next:
+LDY #$00
+LDA ($F0),Y
+BEQ done
+INY
+LDA ($F0),Y
+TAX
+INY
+LDA ($F0),Y
+AND $6000,X
+INY
+ORA ($F0),Y
+STA $6000,X
+CLC
+LDA $F0
+ADC #$04
+STA $F0
+BCC next
+INC $F1
+JMP next
+done:
+RTS

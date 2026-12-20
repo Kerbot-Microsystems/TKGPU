@@ -8,6 +8,8 @@
   <strong>Independent C99 Tcl/Tk-compatible runtime, retained UI/Canvas engine, and software/GPU rasterizer</strong>
 </p>
 
+[TKGPU 0.40.0 — native tables, Windows builds and compatibility tests](docs/abi-0.40.0.md)
+
 [Windows 3.1 experimental GDI canvas demo](examples/win16/README.md)
 
 ---

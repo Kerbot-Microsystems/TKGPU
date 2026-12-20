@@ -5,7 +5,7 @@
 #include <limits.h>
 #include <string.h>
 
-typedef struct { const char *p; unsigned depth; int ok,skip_eval; } parser;
+typedef struct { const char *p; unsigned depth; int ok,skip_eval,zero; } parser;
 static void space(parser *s) { while(isspace((unsigned char)*s->p)) s->p++; }
 static int64_t logical_or(parser *s);
 static int64_t factor(parser *s) {
@@ -58,7 +58,8 @@ static int64_t term(parser *s) {
             if(!mul_ok(a,b)) { s->ok=0; break; }
             a*=b;
         } else {
-            if(!b||(a==INT64_MIN&&b==-1)) { s->ok=0; break; }
+            if(!b) { s->zero=1; s->ok=0; break; }
+            if(a==INT64_MIN&&b==-1) { s->ok=0; break; }
             int64_t q=a/b,r=a%b;
             if(r&&((r<0)!=(b<0))) { q--; r+=b; }
             a=op=='/'?q:r;
@@ -135,9 +136,13 @@ static int64_t logical_or(parser *s) {
     return a;
 }
 int tg_expr_integer(const char *source,int64_t *value) {
+    return tg_expr_integer_checked(source,value,NULL);
+}
+int tg_expr_integer_checked(const char *source,int64_t *value,int *zero) {
     if(!source||!value) return 0;
-    parser s={source,0,1,0};
+    parser s={source,0,1,0,0};
     int64_t n=logical_or(&s); space(&s);
+    if(zero) *zero=s.zero;
     if(!s.ok||*s.p) return 0;
     *value=n; return 1;
 }

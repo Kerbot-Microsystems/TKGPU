@@ -6,6 +6,18 @@
 #include <stdlib.h>
 #include <limits.h>
 #include <stdarg.h>
+#ifdef TKGPU_PREVIEW86
+extern const void *TKGPU_Preview86(const char *,size_t,const unsigned *,size_t);
+/* Explicit opt-in for a trusted, reviewed client only. */
+TKGPU_COMPAT_API int TKGPU_Attach86(Tcl_Interp *i,size_t ts,const unsigned *t,size_t nt,
+                                    size_t ks,const unsigned *k,size_t nk){
+    if(!i||i->disposing||i->depth||i->legacy_stub_table) return TG_ERROR;
+    const void *table=TKGPU_Preview86("TclStubs",ts,t,nt);
+    if(!table||!TKGPU_Preview86("TkStubs",ks,k,nk)) return TG_ERROR;
+    i->legacy_stub_table=table;
+    return TG_OK;
+}
+#endif
 int tg_compat_eval_check(Tcl_Interp *);
 Tcl_Interp *Tcl_CreateInterp(void) {
     Tcl_Interp *i=tg_create();

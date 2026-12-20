@@ -109,6 +109,7 @@ add_test(NAME commands COMMAND tkgpu_command_tests)
 # Separate preview library; never use the system Tcl/Tk library names.
 set_target_properties(tkgpu_core PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 set(TKGPU_COMPAT
+  src/host/TKGPUTables.c src/compat/TKGPUOptions86.c
   src/host/TKGPUHostRuntime.C src/host/commands/TKGPUHostCommands.C
   src/host/values/TKGPUHostValues.C src/host/images/TKGPUHostPhoto.C
   src/compat/tk/TKGPUAnimation.C src/compat/tk/TKGPUFont.C src/compat/tk/TKGPUHotkeys.C src/compat/tk/TKGPUClipboard.C src/compat/tk/TKGPUDialog.C src/compat/tk/TKGPUWindowCommand.C src/compat/tk/TKGPUWindowRegistry.C src/compat/tk/TKGPUWindowScene.C
@@ -429,6 +430,19 @@ if(WIN32 AND NOT TKGPU_LEGACY_WINDOWS AND TKGPU_HAVE_D3D11_H)
   target_compile_definitions(tkgpu_compat PRIVATE TKGPU_D3D11_PRESENT=1)
 endif()
 target_include_directories(tkgpu_compat PUBLIC include)
+option(TKGPU_PREVIEW86 "Restricted table client test, requires Tcl/Tk 8.6 headers" OFF)
+if(TKGPU_PREVIEW86)
+  if(NOT EXISTS "${TKGPU_HEADERS86}/tk.h")
+    message(FATAL_ERROR "Set TKGPU_HEADERS86 to the reference include directory")
+  endif()
+  target_sources(tkgpu_compat PRIVATE src/compat/stubs/TKGPUPreview86.c)
+  set_source_files_properties(src/compat/stubs/TKGPUPreview86.c PROPERTIES INCLUDE_DIRECTORIES "${TKGPU_HEADERS86}")
+  target_compile_definitions(tkgpu_compat PRIVATE TKGPU_PREVIEW86)
+  add_executable(tkgpu_client86 tests/abi/client86.c tests/abi/initTcl86.c tests/abi/initTk86.c)
+  target_include_directories(tkgpu_client86 PRIVATE "${TKGPU_HEADERS86}")
+  target_link_libraries(tkgpu_client86 PRIVATE tkgpu_compat)
+  add_test(NAME preview_client86 COMMAND tkgpu_client86)
+endif()
 option(TKGPU_REFERENCE_STUBS "Opt-in audited reference Tcl 8.6 Stubs subset (Linux development)" OFF)
 if(TKGPU_REFERENCE_STUBS)
   if(NOT UNIX OR APPLE)
@@ -454,6 +468,9 @@ set_source_files_properties(tests/host/TKGPUHostTests.C PROPERTIES LANGUAGE C)
 add_executable(tkgpu_host_tests tests/host/TKGPUHostTests.C)
 target_link_libraries(tkgpu_host_tests PRIVATE tkgpu_compat)
 add_test(NAME host_abi COMMAND tkgpu_host_tests)
+add_executable(tkgpu_table_tests tests/host/test_tables.c)
+target_link_libraries(tkgpu_table_tests PRIVATE tkgpu_compat)
+add_test(NAME host_table_abi COMMAND tkgpu_table_tests)
 find_package(Python3 COMPONENTS Interpreter QUIET)
 option(TKGPU_PYTHON_ACCELERATOR "Build the optional direct CPython call bridge" ON)
 if(TKGPU_PYTHON_ACCELERATOR AND NOT CMAKE_CROSSCOMPILING AND NOT TKGPU_LEGACY_WINDOWS

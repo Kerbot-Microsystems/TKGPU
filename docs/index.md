@@ -1,5 +1,7 @@
 # TKGPU Framework Documentation
 
+[TKGPU 0.40.0 — native tables, Windows builds and compatibility tests](abi-0.40.0.md)
+
 Welcome to the official technical documentation for **TKGPU** — an independent, high-performance C99 GUI framework developed by **Kerbot Microsystems**. TKGPU features a Tcl/Tk-compatible language and widget runtime, a retained Scene and Canvas rendering engine, multi-threaded CPU and hardware-accelerated (Direct3D 11 / X11 MIT-SHM) presentation backends, and high-performance Python bindings.
 
 ---

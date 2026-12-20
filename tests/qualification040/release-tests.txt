@@ -1,0 +1,135 @@
+Test project release40
+      Start  1: core
+      Start  2: widgets
+      Start  6: expressions
+      Start  7: lists
+ 1/65 Test  #1: core .............................   Passed    7.41 sec
+ 2/65 Test  #2: widgets ..........................   Passed    6.00 sec
+ 3/65 Test  #6: expressions ......................   Passed    5.58 sec
+      Start  8: control
+      Start  9: objects
+      Start 10: commands
+ 4/65 Test  #7: lists ............................   Passed    1.59 sec
+ 5/65 Test  #8: control ..........................   Passed    1.05 sec
+      Start 11: international_text
+      Start 15: display_scale
+ 6/65 Test  #9: objects ..........................   Passed    1.37 sec
+      Start 21: preview_client86
+ 7/65 Test #10: commands .........................   Passed    1.66 sec
+ 8/65 Test #11: international_text ...............   Passed    1.35 sec
+      Start 22: host_abi
+      Start 23: host_table_abi
+ 9/65 Test #15: display_scale ....................   Passed    2.49 sec
+      Start 28: compat_facade
+10/65 Test #23: host_table_abi ...................   Passed    1.72 sec
+11/65 Test #21: preview_client86 .................   Passed    2.46 sec
+12/65 Test #22: host_abi .........................   Passed    2.13 sec
+      Start 29: compat_variables
+      Start 30: compat_expressions
+      Start 31: compat_lists
+13/65 Test #28: compat_facade ....................   Passed    1.30 sec
+14/65 Test #29: compat_variables .................   Passed    0.97 sec
+      Start 32: utf8
+      Start 33: buffer
+15/65 Test #30: compat_expressions ...............   Passed    6.00 sec
+      Start 34: compat_objects
+16/65 Test #31: compat_lists .....................   Passed    6.19 sec
+17/65 Test #32: utf8 .............................   Passed    5.92 sec
+      Start 35: compat_results
+      Start 36: compat_bytes
+18/65 Test #33: buffer ...........................   Passed    1.53 sec
+      Start 37: compat_objlists
+19/65 Test #34: compat_objects ...................   Passed    1.55 sec
+20/65 Test #35: compat_results ...................   Passed    0.98 sec
+      Start 38: abi_layout
+      Start 39: compat_types
+21/65 Test #36: compat_bytes .....................   Passed    1.27 sec
+      Start 40: compat_external_type_module
+22/65 Test #37: compat_objlists ..................   Passed    2.42 sec
+23/65 Test #38: abi_layout .......................   Passed    2.08 sec
+      Start 42: compat_timers
+      Start 43: compat_threads
+24/65 Test #39: compat_types .....................   Passed    7.14 sec
+      Start 45: raster
+25/65 Test #40: compat_external_type_module ......   Passed   11.85 sec
+26/65 Test #42: compat_timers ....................   Passed   10.38 sec
+      Start 46: canvas_items
+      Start 47: rgba_images
+27/65 Test #43: compat_threads ...................   Passed    6.43 sec
+      Start 48: photos
+28/65 Test #45: raster ...........................   Passed   11.15 sec
+29/65 Test #46: canvas_items .....................   Passed    6.13 sec
+      Start 49: fallback_text
+      Start 50: legacy_unicode
+30/65 Test #47: rgba_images ......................   Passed   11.09 sec
+      Start 51: compat_objcommands
+31/65 Test #48: photos ...........................   Passed   10.76 sec
+32/65 Test #49: fallback_text ....................   Passed    5.71 sec
+33/65 Test #50: legacy_unicode ...................   Passed    5.33 sec
+      Start 52: compat_evalfile
+      Start 53: compat_bignum
+      Start 54: compat_bignum_syntax
+34/65 Test #51: compat_objcommands ...............   Passed    3.06 sec
+35/65 Test #52: compat_evalfile ..................   Passed    2.76 sec
+      Start 56: real_expressions
+      Start 57: compat_expr_double
+36/65 Test #53: compat_bignum ....................   Passed    1.72 sec
+      Start 58: history
+37/65 Test #54: compat_bignum_syntax .............   Passed    1.91 sec
+38/65 Test #56: real_expressions .................   Passed    1.60 sec
+      Start 59: compat_init
+      Start 60: compat_tk
+39/65 Test #57: compat_expr_double ...............   Passed    1.50 sec
+      Start 63: control_input
+40/65 Test #58: history ..........................   Passed    1.81 sec
+41/65 Test #59: compat_init ......................   Passed    1.28 sec
+      Start 64: widget_invoke
+      Start 65: control_commands
+42/65 Test #60: compat_tk ........................   Passed    6.34 sec
+      Start 66: after_update
+43/65 Test #63: control_input ....................   Passed    6.66 sec
+44/65 Test #64: widget_invoke ....................   Passed    6.02 sec
+      Start 67: styles
+      Start 68: ttk_indicators
+45/65 Test #65: control_commands .................   Passed    6.80 sec
+      Start 69: ttk_extra
+46/65 Test #66: after_update .....................   Passed    2.12 sec
+47/65 Test #67: styles ...........................   Passed    1.51 sec
+      Start 70: ttk_choices
+      Start 71: ttk_notebook
+48/65 Test #68: ttk_indicators ...................   Passed    1.55 sec
+      Start 72: ttk_treeview
+49/65 Test #69: ttk_extra ........................   Passed    1.45 sec
+50/65 Test #70: ttk_choices ......................   Passed    1.09 sec
+      Start 73: ttk_toggles
+      Start 74: ttk_toggle_core
+51/65 Test #71: ttk_notebook .....................   Passed    6.39 sec
+      Start 75: ttk_containers
+52/65 Test #72: ttk_treeview .....................   Passed    6.41 sec
+53/65 Test #73: ttk_toggles ......................   Passed    6.03 sec
+      Start 76: listbox
+      Start 77: text_widget
+54/65 Test #74: ttk_toggle_core ..................   Passed    6.32 sec
+55/65 Test #76: listbox ..........................   Passed    0.92 sec
+      Start 78: bindings
+      Start 79: textvariable
+56/65 Test #75: ttk_containers ...................   Passed    1.99 sec
+57/65 Test #77: text_widget ......................   Passed    1.13 sec
+58/65 Test #78: bindings .........................   Passed    0.72 sec
+      Start 80: compat_resource_limits
+      Start 81: compat_result_ownership
+      Start 82: notifier_api
+59/65 Test #79: textvariable .....................   Passed    1.33 sec
+      Start 83: compat_plugin_load
+60/65 Test #80: compat_resource_limits ...........   Passed    6.01 sec
+61/65 Test #81: compat_result_ownership ..........   Passed    5.71 sec
+      Start 84: delete_events
+      Start 85: compat_stubs_batch
+62/65 Test #82: notifier_api .....................   Passed   10.74 sec
+63/65 Test #83: compat_plugin_load ...............   Passed   10.38 sec
+64/65 Test #84: delete_events ....................   Passed    5.36 sec
+65/65 Test #85: compat_stubs_batch ...............   Passed    0.34 sec
+
+100% tests passed, 0 tests failed out of 65
+
+Total Test time (real) =  77.46 sec

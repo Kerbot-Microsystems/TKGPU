@@ -1,5 +1,7 @@
 # TKGPU C API & Host ABI Reference
 
+[TKGPU 0.40.0 — native tables, Windows builds and compatibility tests](abi-0.40.0.md)
+
 This document provides a comprehensive C API reference for the **TKGPU** framework. It covers the modern **Native Host ABI (ABI 1.x)**, the **Tcl/Tk Compatibility Facade**, and the **Low-Level Retained UI & Rasterizer C API**.
 
 ---
@@ -27,7 +29,7 @@ The current host specification is **ABI 1**, **Revision 4**.
 | :--- | :--- | :--- | :--- |
 | `unsigned TKGPU_HostABI(void)` | Returns major ABI version (`1`). | `1u` | Any thread |
 | `unsigned TKGPU_HostABIRevision(void)` | Returns minor ABI revision (`4`). | `4u` | Any thread |
-| `const char *TKGPU_HostVersion(void)` | Returns framework version string (e.g. `"0.5.0"`). | Static UTF-8 string | Any thread |
+| `const char *TKGPU_HostVersion(void)` | Returns framework version string (e.g. `"0.40.0"`). | Static UTF-8 string | Any thread |
 | `TKGPUHost *TKGPU_HostCreate(void)` | Allocates and initializes an opaque host instance. | Pointer to `TKGPUHost` or `NULL` on OOM | Calling thread becomes Owner |
 | `int TKGPU_HostInit(TKGPUHost *host, int with_gui)` | Initializes core runtime; creates root window when `with_gui=1`. | `TKGPU_HOST_OK` (0) or `TKGPU_HOST_ERROR` (1) | Owner thread |
 | `int TKGPU_HostIsOwner(const TKGPUHost *host)` | Checks if calling thread is the owner of the host instance. | `1` if owner thread, `0` otherwise | Any thread |

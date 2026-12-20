@@ -11,7 +11,7 @@ static int add(char *b,size_t *n,const char *s,size_t len) {
 }
 /* Only numeric scalar substitutions are supported. Never interpret
    a variable's contents as executable Tcl script or expression syntax. */
-int tg_eval_condition(tg_interp *i,const char *p,int64_t *value) {
+static int condition(tg_interp *i,const char *p,int64_t *value,int *zero) {
     char b[MAX_WORD]; size_t n=0;
     while(*p) {
         if(*p!='$') {
@@ -46,7 +46,10 @@ int tg_eval_condition(tg_interp *i,const char *p,int64_t *value) {
         if(!add(b,&n,"(",1)||!add(b,&n,v,strlen(v))||!add(b,&n,")",1)) return 0;
     }
     b[n]=0;
-    return tg_expr_integer(b,value);
+    return tg_expr_integer_checked(b,value,zero);
+}
+int tg_eval_condition(tg_interp *i,const char *p,int64_t *value) {
+    return condition(i,p,value,NULL);
 }
 
 static const char *real_lookup(void *ctx,const char *name) {
@@ -55,13 +58,14 @@ static const char *real_lookup(void *ctx,const char *name) {
 }
 int tg_eval_numeric_result(tg_interp *i,const char *expression) {
     int64_t value; char b[64];
-    if(tg_eval_condition(i,expression,&value)) {
+    int zero=0;
+    if(condition(i,expression,&value,&zero)) {
         snprintf(b,sizeof b,"%" PRId64,value);
         return tg_set_result_kind(i,b,TG_RESULT_INTEGER);
     }
     double real; int is_real=0;
     if(!tg_expr_real_typed(expression,real_lookup,i,&real,&is_real)||!is_real)
-        return tg_set_result(i,"invalid or unsupported numeric expression",TG_ERROR);
+        return tg_set_result(i,zero?"divide by zero":"invalid or unsupported numeric expression",TG_ERROR);
     int n=snprintf(b,sizeof b,"%.17g",real);
     if(n<0||n>=(int)sizeof b-2) return tg_set_result(i,"numeric result too long",TG_ERROR);
     if(!strpbrk(b,".eE")) { b[n++]='.'; b[n++]='0'; b[n]=0; }

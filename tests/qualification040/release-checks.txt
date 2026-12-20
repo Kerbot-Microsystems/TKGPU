@@ -1,0 +1,44 @@
+Checked 417 Tcl slots
+PASS pointer=8 TclStubs=5544 TkStubs=2344 Tcl_Obj=48 Tk_PhotoImageBlock=40
+(b'expr {1+2*3}', 0, b'7') OK
+(b'set x {a b}', 0, b'a b') OK
+(b'list $x c', 0, b'{a b} c') OK
+(b'llength {a {b c}}', 0, b'2') OK
+(b'lindex {a b c} end', 0, b'c') OK
+(b'expr {5/2}', 0, b'2') OK
+(b'expr {-5/2}', 0, b'-3') OK
+(b'expr {1/0}', 1, b'divide by zero') OK
+(b'dict get {a 1} a', 0, b'1') OK
+(b'string length abc', 0, b'3') OK
+(b'set missing', 1, b'can\'t read "missing": no such variable') OK
+(b'catch {error abc}', 0, b'1') OK
+(b'string length {\xd0\x9f\xd1\x80\xd0\xb8\xd0\xb2\xd1\x96\xd1\x82}', 0, b'6') OK
+(b'string length {\xf0\x9f\x98\x80}', 0, b'2') OK
+(b'string length {}', 0, b'0') OK
+(b'string length', 1, b'wrong # args: should be "string length string"') OK
+(b'dict get {a 1 a 2} a', 0, b'2') OK
+(b'dict get {a {b 4}} a b', 0, b'4') OK
+(b'dict get {a 1} b', 1, b'key "b" not known in dictionary') OK
+(b'dict get {a 1 b} a', 1, b'missing value to go with key') OK
+(b'dict get {a 1 a 2}', 0, b'a 2') OK
+(b'dict exists {a 1} a', 0, b'1') OK
+(b'dict exists {a 1} b', 0, b'0') OK
+(b'dict exists {a 1 b} a', 0, b'0') OK
+(b'dict exists {a 1} a b', 0, b'0') OK
+(b'expr {0 && 1/0}', 0, b'0') OK
+(b'expr {1 || 1/0}', 0, b'1') OK
+(b'expr {5%0}', 1, b'divide by zero') OK
+(b'set z 0', 0, b'0') OK
+(b'expr {2/$z}', 1, b'divide by zero') OK
+(b'dict size {a 1 a 2}', 0, b'1') OK
+(b'dict get {}', 0, b'') OK
+(b'dict get {a {b c} d e a f}', 0, b'a f d e') OK
+(b'dict get {x}', 1, b'missing value to go with key') OK
+(b'dict exists {} x', 0, b'0') OK
+(b'dict get {{} 123} {}', 0, b'123') OK
+(b'dict get {a {b {c 2}}} a b c', 0, b'2') OK
+(b'string length {a b c}', 0, b'5') OK
+(b'expr {2/(3-3)}', 1, b'divide by zero') OK
+(b'expr {8/2}', 0, b'4') OK
+matched 40 40
+Tk options 235 / 235

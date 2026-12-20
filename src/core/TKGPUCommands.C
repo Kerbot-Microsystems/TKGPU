@@ -98,7 +98,12 @@ int tg_execute(tg_interp *i,size_t n,char **a) {
         if(n==3) return tg_var_store(i,a[1],a[2]);
         if(n==2) {
             size_t k=tg_var_find(i,a[1]);
-            return k<i->count&&i->vars[k].kind!=TG_VAR_ARRAY?tg_set_result_kind(i,i->vars[k].value,i->vars[k].kind):tg_set_result(i,"unknown variable",TG_ERROR);
+            if(k<i->count&&i->vars[k].kind!=TG_VAR_ARRAY)
+                return tg_set_result_kind(i,i->vars[k].value,i->vars[k].kind);
+            char msg[MAX_WORD+64];
+            snprintf(msg,sizeof msg,"can't read \"%s\": %s",a[1],
+                     k<i->count?"variable is array":"no such variable");
+            return tg_set_result(i,msg,TG_ERROR);
         }
         return tg_set_result(i,"wrong # args: set name ?value?",TG_ERROR);
     }
